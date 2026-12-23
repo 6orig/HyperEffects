@@ -67,6 +67,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.platform.LocalClipboardManager
+import com.hypereffects.app.core.Projects
+import com.hypereffects.app.render.Project
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import com.hypereffects.app.core.ChargeHandler
 import com.hypereffects.app.core.MediaItem
@@ -87,13 +98,27 @@ fun AnimationScreen(open: (Page) -> Unit) {
     val media by MediaLibrary.items.collectAsState()
     val mine = media.filter { it.kind != MediaKind.SOUND }
     var busy by remember { mutableStateOf(false) }
-    var forWireless by rememberSaveable { mutableStateOf(false) }
-    val wireless = forWireless && Prefs.separateWireless
-    val selected = if (wireless) Prefs.animationWireless else Prefs.animation
+    var slot by rememberSaveable { mutableStateOf("wired") }
+    var filter by rememberSaveable { mutableStateOf("all") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var making by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    val selected = when (slot) { "wireless" -> Prefs.animationWireless; "low" -> Prefs.animationLow; "night" -> Prefs.animationNight; else -> Prefs.animation }
+
+    fun edit(p: Project) {
+        if (Projects.byId(p.id) !== p) Projects.save(p)
+        Prefs.editing = p.id
+        open(Page.EDITOR)
+    }
+
+    fun take(text: String?) {
+        val p = Projects.fromText(text.orEmpty())
+        if (p == null) toast("That isn't a HyperEffects animation") else edit(p)
+    }
 
     fun choose(ref: String) {
         Prefs.crashCount = 0
-        if (wireless) Prefs.animationWireless = ref else Prefs.animation = ref
+        when (slot) { "wireless" -> Prefs.animationWireless = ref; "low" -> Prefs.animationLow = ref; "night" -> Prefs.animationNight = ref; else -> Prefs.animation = ref }
         if (Prefs.shuffleAnimation) {
             Prefs.shuffleAnimation = false
             toast("Shuffle turned off so ${Presets.nameOf(ref)} always plays")
@@ -115,6 +140,27 @@ fun AnimationScreen(open: (Page) -> Unit) {
         }
     }
 
+    val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            take(withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull() })
+        }
+    }
+    if (making) PickDialog("Make my own", listOf("Blank page", "Surprise me", "Open a saved animation file", "Paste an animation from text"), { making = false }) {
+        making = false
+        when (it) {
+            0 -> edit(Editor.blank())
+            1 -> edit(Editor.mix())
+            2 -> opener.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
+            else -> take(clipboard.getText()?.text)
+        }
+    }
+    val q = query.trim()
+    val found = Presets.all.filter {
+        (it.name.contains(q, true) || it.description.contains(q, true)) &&
+            when (filter) { "fav" -> it.ref in Prefs.favourites; "classic" -> it.project == null; "studio" -> it.project != null; else -> true }
+    }
+    val made = Projects.list.filter { it.name.contains(q, true) && (filter == "all" || filter == "fav" && Projects.ref(it) in Prefs.favourites) }
+
     LazyVerticalGrid(
         GridCells.Adaptive(150.dp),
         Modifier.statusBarsPadding().navigationBarsPadding(),
@@ -133,20 +179,47 @@ fun AnimationScreen(open: (Page) -> Unit) {
                 Text(if (busy) "Adding" else "Use my own video or animation", Modifier.padding(start = 10.dp))
             }
         }
+        full("make") {
+            FilledTonalButton({ making = true }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+                Icon(Icons.Rounded.Brush, null)
+                Text("Make my own", Modifier.padding(start = 10.dp))
+            }
+        }
         full("options") {
             Group {
                 NavRow("Customise look", "Motion blur, background, colours, size and text", Icons.Rounded.Tune) { open(Page.LOOK) }
                 SwitchRow("Shuffle", Prefs.shuffleAnimation, if (Prefs.favourites.isEmpty()) "A different preset each time. Mark favourites to limit it." else "Picks from your ${Prefs.favourites.size} favourites") { Prefs.shuffleAnimation = it }
-                SwitchRow("Different one for wireless", Prefs.separateWireless) { Prefs.separateWireless = it; forWireless = it }
-                if (Prefs.separateWireless) ChoiceRow("Choosing for", listOf("wired" to "Cable", "wireless" to "Wireless"), if (forWireless) "wireless" else "wired") { forWireless = it == "wireless" }
+                SwitchRow("Different one for wireless", Prefs.separateWireless) { Prefs.separateWireless = it; slot = if (it) "wireless" else "wired" }
+                SwitchRow("Different one on a low battery", Prefs.animationLow.isNotEmpty()) { Prefs.animationLow = if (it) Prefs.animation else ""; slot = if (it) "low" else "wired" }
+                if (Prefs.animationLow.isNotEmpty()) IntSliderRow("Low means up to", Prefs.lowLevel, 5..50, 5, { "$it%" }) { Prefs.lowLevel = it }
+                SwitchRow("Different one at night", Prefs.animationNight.isNotEmpty()) { Prefs.animationNight = if (it) Prefs.animation else ""; slot = if (it) "night" else "wired" }
+                if (Prefs.animationNight.isNotEmpty()) {
+                    IntSliderRow("Night starts", Prefs.nightStart, 0..23, label = { "%02d:00".format(it) }) { Prefs.nightStart = it }
+                    IntSliderRow("Night ends", Prefs.nightEnd, 0..23, label = { "%02d:00".format(it) }) { Prefs.nightEnd = it }
+                }
+                val slots = listOfNotNull("wired" to "Usual", ("wireless" to "Wireless").takeIf { Prefs.separateWireless }, ("low" to "Low battery").takeIf { Prefs.animationLow.isNotEmpty() }, ("night" to "Night").takeIf { Prefs.animationNight.isNotEmpty() })
+                if (slots.size > 1) ChoiceRow("Choosing for", slots, slot) { slot = it }
             }
         }
         if (mine.isNotEmpty()) {
             full("mine") { Header("Yours") }
             items(mine, key = { it.id }) { AnimationCard(it.ref, it.name, "${it.kind.name.lowercase().replaceFirstChar(Char::uppercase)}, ${formatSize(it.size)}", selected == it.ref, it, ::choose) }
         }
+        if (made.isNotEmpty()) {
+            full("made") { Header("Made by you") }
+            items(made, key = { "mine-" + it.id }) { p -> AnimationCard(Projects.ref(p), p.name, p.about.ifBlank { "${p.layers.size} layers" }, selected == Projects.ref(p), null, ::choose) { edit(p) } }
+        }
         full("presets") { Header("Presets") }
-        items(Presets.all, key = { it.id }) { AnimationCard(it.ref, it.name, it.description, selected == it.ref, null, ::choose) }
+        full("find") {
+            Column {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search ${Presets.all.size} animations") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = CircleShape)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((id, name) in listOf("all" to "All", "fav" to "Favourites", "classic" to "Classics", "studio" to "Studio")) FilterChip(filter == id, { filter = id }, { Text(name) }, shape = CircleShape)
+                }
+            }
+        }
+        if (found.isEmpty()) full("none") { Text(if (filter == "fav" && q.isEmpty()) "Tap the heart on an animation to keep it here" else "Nothing matches", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(found, key = { it.id }) { p -> AnimationCard(p.ref, p.name, p.description, selected == p.ref, null, ::choose) { edit(Projects.copyOf(p)) } }
     }
 }
 
@@ -155,7 +228,7 @@ private fun Header(text: String) = Text(text, style = MaterialTheme.typography.t
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AnimationCard(ref: String, name: String, detail: String, selected: Boolean, item: MediaItem?, onChoose: (String) -> Unit) {
+private fun AnimationCard(ref: String, name: String, detail: String, selected: Boolean, item: MediaItem?, onChoose: (String) -> Unit, onEdit: (() -> Unit)? = null) {
     val context = LocalContext.current
     var editing by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
@@ -181,7 +254,7 @@ private fun AnimationCard(ref: String, name: String, detail: String, selected: B
                     // Thumbnails start one after another once the page has slid in, so the slide stays smooth.
                     var live by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
-                        delay(if (preset != null) 320L + Presets.all.indexOf(preset) % 8 * 70 else 320L)
+                        delay(if (preset != null) 320L + (preset.id.hashCode() and 7) * 60 else 320L)
                         live = true
                     }
                     val seen by animateFloatAsState(if (live) 1f else 0f, tween(260), label = "thumbnail")
@@ -201,6 +274,7 @@ private fun AnimationCard(ref: String, name: String, detail: String, selected: B
                 Icon(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (fav) "Remove $name from favourites" else "Add $name to favourites", tint = Color.White.copy(alpha = if (fav) 1f else .7f))
             }
             Row(Modifier.align(Alignment.BottomEnd)) {
+                if (onEdit != null) IconButton(onEdit) { Icon(Icons.Rounded.Brush, if (ref.startsWith("preset:")) "Make your own $name" else "Edit $name", tint = Color.White) }
                 if (item != null) IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Edit $name", tint = Color.White) }
                 IconButton(preview) { Icon(Icons.Rounded.PlayArrow, "Preview $name", tint = Color.White) }
             }
@@ -255,6 +329,7 @@ fun LookScreen(back: () -> Unit) {
                 SliderRow("Motion blur", Prefs.motionBlur, 0f..1f, { if (it < .01f) "Off" else percent(it) }, "How far moving light smears") { Prefs.motionBlur = it }
                 SwitchRow("Plug-in burst", Prefs.opening, "Light shoots up from the charging port at the start") { Prefs.opening = it }
                 IntSliderRow("Fade in and out", Prefs.fadeMs, 0..1500, 50, { "$it ms" }) { Prefs.fadeMs = it }
+                SwitchRow("Highest refresh rate", Prefs.fastest, "90, 120 or more frames per second where the screen can") { Prefs.fastest = it }
                 SwitchRow("Save power", Prefs.limitFps, "Draws at about 30 frames per second") { Prefs.limitFps = it }
             }
         }
@@ -270,8 +345,7 @@ fun LookScreen(back: () -> Unit) {
         item {
             Group("Colour") {
                 SliderRow("Strength", Prefs.vivid, 0f..1f, ::percent, "From soft Material You tones to vivid light") { Prefs.vivid = it }
-                ChoiceRow("Colours from", listOf("dynamic" to "Wallpaper", "icon" to "App icon", "custom" to "My colour"), Prefs.colorSource, "Used by the app and the presets") { Prefs.colorSource = it }
-                if (Prefs.colorSource == "custom") SliderRow("Hue", Prefs.customHue, 0f..360f, { "${it.toInt()}°" }) { Prefs.customHue = it }
+                ColourRows()
             }
         }
         item {
@@ -283,12 +357,22 @@ fun LookScreen(back: () -> Unit) {
         item {
             Group("On screen") {
                 SwitchRow("Battery percentage", Prefs.showPercent) { Prefs.showPercent = it }
-                SwitchRow("Clock and date", Prefs.showClock) { Prefs.showClock = it }
+                SwitchRow("Clock", Prefs.showClock) { Prefs.showClock = it }
+                if (Prefs.showClock) SwitchRow("Date", Prefs.showDate) { Prefs.showDate = it }
+                if (Prefs.showClock) ChoiceRow("Clock style", listOf("auto" to "Like the phone", "12" to "12-hour", "24" to "24-hour"), Prefs.clockStyle) { Prefs.clockStyle = it }
                 SwitchRow("Charging speed", Prefs.showSpeed) { Prefs.showSpeed = it }
                 SwitchRow("Watts", Prefs.showWatts) { Prefs.showWatts = it }
+                SwitchRow("Amps", Prefs.showAmps) { Prefs.showAmps = it }
+                SwitchRow("Volts", Prefs.showVolts) { Prefs.showVolts = it }
+                SwitchRow("Kind of charger", Prefs.showPlug) { Prefs.showPlug = it }
                 SwitchRow("Temperature", Prefs.showTemp) { Prefs.showTemp = it }
                 SwitchRow("Time until full", Prefs.showEta) { Prefs.showEta = it }
                 SliderRow("Percentage size", Prefs.textScale, .5f..1.6f, ::percent) { Prefs.textScale = it }
+                ChoiceRow("Percentage font", NumberFonts, Prefs.numberFont) { Prefs.numberFont = it }
+                ChoiceRow("Percentage colour", listOf("white" to "White", "theme" to "Theme", "level" to "By battery"), Prefs.numberColour) { Prefs.numberColour = it }
+                SwitchRow("Heavy percentage", Prefs.numberBold) { Prefs.numberBold = it }
+                SwitchRow("Percent sign", Prefs.numberSign) { Prefs.numberSign = it }
+                SwitchRow("Count up at the start", Prefs.countUp) { Prefs.countUp = it }
                 ContentRow {
                     OutlinedTextField(Prefs.message, { Prefs.message = it.take(120) }, label = { Text("Your message") }, placeholder = { Text("Shown under the animation") }, modifier = Modifier.fillMaxWidth())
                 }

@@ -87,7 +87,7 @@ enum class Page(val label: String = "", val icon: ImageVector? = null) {
     ANIMATION("Animation", Icons.Rounded.AutoAwesome),
     SOUND("Sound", Icons.Rounded.MusicNote),
     SETTINGS("Settings", Icons.Rounded.Settings),
-    LOOK, FIX, HISTORY, LOG, STOCK, FINDER;
+    LOOK, FIX, HISTORY, LOG, STOCK, FINDER, EDITOR;
 
     val isTab get() = icon != null
 }
@@ -168,16 +168,18 @@ fun AppRoot(request: MutableState<Page?>, previewRequest: MutableState<Boolean>)
                             Page.LOG -> LogScreen(back)
                             Page.STOCK -> StockSoundsScreen(back)
                             Page.FINDER -> HookFinderScreen(back)
+                            Page.EDITOR -> EditorScreen(back)
                         }
                     } }
                 }
                 val surface = MaterialTheme.colorScheme.surface
-                Box(
+                // The editor needs the bottom of the screen for its controls.
+                if (page != Page.EDITOR) Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp)
                         .background(Brush.verticalGradient(listOf(surface.copy(alpha = 0f), surface.copy(alpha = .92f)))),
                 )
                 SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 88.dp))
-                FloatingBar(pages.first(), open, Modifier.align(Alignment.BottomCenter))
+                if (page != Page.EDITOR) FloatingBar(pages.first(), open, Modifier.align(Alignment.BottomCenter))
             }
         }
     }

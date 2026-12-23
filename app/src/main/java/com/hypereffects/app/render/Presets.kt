@@ -1,14 +1,15 @@
 package com.hypereffects.app.render
 
 import com.hypereffects.app.core.MediaLibrary
+import com.hypereffects.app.core.Projects
 
-/** [textInside] is false when the readout should sit below the artwork rather than in its centre. */
-class Preset(val id: String, val name: String, val description: String, val textInside: Boolean = true, val create: () -> Renderer) {
-    val ref get() = "preset:$id"
+/** An animation that is drawn, not played from a file. [project] is set when the editor can open it as it is. */
+class Preset(val id: String, val name: String, val description: String, val project: Project? = null, val ref: String = "preset:$id", val create: () -> Renderer) {
+    constructor(p: Project, ref: String = "preset:${p.id}") : this(p.id, p.name, p.about, p, ref, { StudioRenderer(p) })
 }
 
 object Presets {
-    val all = listOf(
+    val builtIn = listOf(
         Preset("liquid_glass", "Liquid Glass", "A glass drop that fills with glowing liquid") { LiquidGlass() },
         Preset("material_you", "Material You", "Morphing shapes and a wavy ring in your wallpaper colours") { MaterialYou() },
         Preset("black_hole", "Black Hole", "Light bending around a spinning disc") { BlackHole() },
@@ -47,7 +48,10 @@ object Presets {
         Preset("minimal", "Minimal", "One line of light and your percentage") { Minimal() },
     )
 
-    fun byRef(ref: String) = all.firstOrNull { it.ref == ref }
+    val all by lazy { builtIn + StudioGallery.all.map { Preset(it) } }
+    private val refs by lazy { all.associateBy { it.ref } }
+
+    fun byRef(ref: String): Preset? = refs[ref] ?: Projects.preset(ref)
     fun exists(ref: String) = byRef(ref) != null || MediaLibrary.file(ref) != null
     fun nameOf(ref: String) = byRef(ref)?.name ?: MediaLibrary.item(ref)?.name ?: "Missing animation"
 }

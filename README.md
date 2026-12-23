@@ -18,12 +18,15 @@ Without LSPosed, a background service detects the charger instead. The phone's o
 
 ## What it does
 
-- **36 animations:** Liquid Glass, Material You, Black Hole, Liquid Metal, Ripple Bloom, Lightning, Aurora, Nebula, Inferno, Particle Vortex, Galaxy, Rising Tide, Hyper Ring, Reactor, Comet Ring, Warp Drive, Hyper Tunnel, Plasma Orb, Hologram, Circuit, Hex Shield, DNA, Sound Ring, Neon Waves, Jellyfish, Butterflies, Blossom, Fireflies, Soap Bubbles, Frost, Data Rain, Pulse, Orbit, Fireworks, Power Stream and Minimal.
+- **98 animations:** 36 classics such as Liquid Glass, Material You, Black Hole, Inferno and Galaxy, and 62 made with the editor's own controls, from Solar Flare to Lava Lamp.
+- **An editor** to make your own. Start from a blank page, a surprise or any of the 98. Up to 24 layers, each with a shape, paint, colours, copies, movement, timing and a link to the battery level. There are over 150 controls, ready-made looks and moves, undo, and a live preview you can drag, pinch and turn. Animations can be shared as text or a file.
+- **Smooth:** runs at the screen's highest refresh rate, lowers detail when a phone can't keep up, and carries on without a jump after a hitch.
 - **See-through background:** your screen or wallpaper shows behind the animation, blurred. Android does the blur where the phone supports it, otherwise root does. Without either it's only darkened. Tinted and black backgrounds are also there.
 - **Motion blur** on moving light, on the charging screen's text and on the app's own pages. Each has its own setting.
-- **Look:** speed, particles, size, position, colour, colour strength and background can be changed.
+- **Look:** speed, particles, size, position, colour, 16 colour sets, number font, clock style and background can be changed.
+- **Different animations** for wireless charging, a low battery and the night.
 - **Your own files:** videos, pictures, GIFs, Lottie animations and any sound the phone can play.
-- **Sounds** for plugging in, unplugging and a full battery, with 12 built in.
+- **Sounds** for plugging in, unplugging and a full battery, with 50 built in.
 - **When it plays:** battery range, quiet hours, calls, silent mode, battery saver and more. Full screen or a small floating pill.
 - **Battery alerts** for a charge limit, heat and slow charging, plus a charging history.
 - **Fix problems:** checks with one-tap fixes, a simulated plug-in, a hook finder for phones with unusual SystemUI code, and a report to share.

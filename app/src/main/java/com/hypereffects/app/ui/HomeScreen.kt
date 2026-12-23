@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -99,6 +100,7 @@ fun HomeScreen(open: (Page) -> Unit) {
                 Tile("Choose sound", if (Prefs.shuffleSound) "Shuffling" else SoundPlayer.name(Prefs.soundConnect), Icons.Rounded.LibraryMusic, MaterialTheme.colorScheme.tertiaryContainer, Modifier.weight(1f)) { open(Page.SOUND) }
             }
         }
+        item { Group { NavRow("Make your own animation", "${Presets.all.size} to start from, or a blank page", Icons.Rounded.Brush) { open(Page.ANIMATION) } } }
         item { StatusCard() }
         item { BatteryCard(battery) }
         item {
@@ -143,16 +145,11 @@ private fun Hero(battery: BatteryInfo) {
     val touch = remember { MutableInteractionSource() }
     HyperTheme(dark = true) {
         Surface(Modifier.appear(1), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surface) {
-            BoxWithConstraints(Modifier.fillMaxWidth().height(330.dp).previewBackdrop().semantics { contentDescription = "Preview of $name" }) {
-                val radius = minOf(maxWidth, maxHeight * .62f) * .33f * Prefs.scale
+            Box(Modifier.fillMaxWidth().height(330.dp).previewBackdrop().semantics { contentDescription = "Preview of $name" }) {
                 AnimatedContent(ref, transitionSpec = { fadeIn(tween(320, 60)) togetherWith fadeOut(tween(240)) }, label = "hero") { shown ->
                     Box(Modifier.fillMaxSize().then(zoomMotion())) { AnimationLayer(shown, battery.level / 100f, startAt = .01f) }
                 }
-                if (Presets.byRef(ref) != null) {
-                    Box(Modifier.fillMaxSize().offset(y = maxHeight * (Prefs.centerY - .5f)), contentAlignment = Alignment.Center) {
-                        Percent(battery.level, radius)
-                    }
-                }
+                Presets.byRef(ref)?.let { SceneNumber(it.project, battery.level) }
                 Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         name, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,

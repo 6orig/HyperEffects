@@ -11,7 +11,6 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
-import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -21,7 +20,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-const val TAU = (2 * PI).toFloat()
+const val TAU = 6.2831855f
 
 /** Everything a renderer needs for one frame. Reused between frames. */
 class Frame(var palette: Palette) {

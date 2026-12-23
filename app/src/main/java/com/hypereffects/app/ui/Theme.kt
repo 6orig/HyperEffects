@@ -31,10 +31,20 @@ private fun tone(hue: Float, chroma: Float, light: Int): Color {
     return Color(ColorUtils.LABToColor(light.toDouble(), chroma * cos(a), chroma * sin(a)))
 }
 
-private fun seedScheme(hue: Float, dark: Boolean): ColorScheme {
-    fun p(l: Int) = tone(hue, 38f, l)
-    fun s(l: Int) = tone(hue, 14f, l)
-    fun t(l: Int) = tone(hue + 55, 30f, l)
+/** Two hues that go together. [strength] is how colourful they are. */
+class ColorSet(val id: String, val name: String, val hue: Float, val second: Float, val strength: Float = 42f)
+
+val ColorSets = listOf(
+    ColorSet("sunset", "Sunset", 45f, 345f, 52f), ColorSet("ocean", "Ocean", 235f, 190f), ColorSet("forest", "Forest", 145f, 105f), ColorSet("lavender", "Lavender", 305f, 260f, 34f),
+    ColorSet("candy", "Candy", 350f, 220f), ColorSet("lime", "Lime", 118f, 180f, 56f), ColorSet("lava", "Lava", 35f, 75f, 60f), ColorSet("mint", "Mint", 175f, 240f, 34f),
+    ColorSet("gold", "Gold", 82f, 50f, 50f), ColorSet("rose", "Rose", 10f, 330f, 36f), ColorSet("cyber", "Cyber", 325f, 215f, 60f), ColorSet("galaxy", "Galaxy", 290f, 340f, 50f),
+    ColorSet("arctic", "Arctic", 215f, 265f, 24f), ColorSet("peach", "Peach", 60f, 20f, 34f), ColorSet("toxic", "Toxic", 130f, 310f, 60f), ColorSet("silver", "Silver", 260f, 260f, 4f),
+)
+
+private fun seedScheme(hue: Float, dark: Boolean, second: Float = hue + 55, chroma: Float = 38f): ColorScheme {
+    fun p(l: Int) = tone(hue, chroma, l)
+    fun s(l: Int) = tone(hue, chroma * .37f, l)
+    fun t(l: Int) = tone(second, chroma * .8f, l)
     fun n(l: Int) = tone(hue, 3.5f, l)
     fun v(l: Int) = tone(hue, 7f, l)
     return if (dark) darkColorScheme(
@@ -61,6 +71,7 @@ fun schemeFor(context: Context, dark: Boolean, black: Boolean): ColorScheme {
     val base = when {
         Prefs.colorSource == "dynamic" && Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         Prefs.colorSource == "custom" -> seedScheme(Prefs.customHue, dark)
+        Prefs.colorSource == "set" -> (ColorSets.firstOrNull { it.id == Prefs.colorSet } ?: ColorSets[0]).let { seedScheme(it.hue, dark, it.second, it.strength) }
         else -> seedScheme(ICON_HUE, dark)
     }
     return if (dark && black) {
@@ -79,7 +90,7 @@ fun isDark() = when (Prefs.themeMode) {
 fun HyperTheme(dark: Boolean = isDark(), content: @Composable () -> Unit) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
-    val scheme = remember(dark, Prefs.pureBlack, Prefs.colorSource, Prefs.customHue, config) { schemeFor(context, dark, Prefs.pureBlack) }
+    val scheme = remember(dark, Prefs.pureBlack, Prefs.colorSource, Prefs.customHue, Prefs.colorSet, config) { schemeFor(context, dark, Prefs.pureBlack) }
     val base = Typography()
     MaterialTheme(
         colorScheme = scheme,

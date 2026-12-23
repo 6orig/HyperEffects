@@ -74,6 +74,7 @@ fun SoundScreen(open: (Page) -> Unit) {
     val mine = media.filter { it.kind == MediaKind.SOUND }
     var slot by rememberSaveable { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
+    var every by rememberSaveable { mutableStateOf(false) }
 
     val selected = when (slot) { 0 -> Prefs.soundConnect; 1 -> Prefs.soundDisconnect; else -> Prefs.soundFull }
     fun set(ref: String) {
@@ -121,7 +122,8 @@ fun SoundScreen(open: (Page) -> Unit) {
             Group("Built in") {
                 if (slot != 2) SoundRow("stock", "Phone's own sound", "Leave it as it is", selected == "stock") { set("stock") }
                 SoundRow("silent", "No sound", if (slot == 0) "Mute the phone's sound and play nothing" else null, selected == "silent") { set("silent") }
-                Synth.sounds.forEach { SoundRow(it.ref, it.name, it.description, selected == it.ref) { set(it.ref) } }
+                SwitchRow("Show all ${Synth.sounds.size} sounds", every) { every = it }
+                Synth.sounds.filterIndexed { i, s -> every || i < 12 || s.ref == selected }.forEach { SoundRow(it.ref, it.name, it.description, selected == it.ref) { set(it.ref) } }
             }
         }
         item {

@@ -2,15 +2,21 @@ package com.hypereffects.app
 
 import com.hypereffects.app.core.Behind
 import com.hypereffects.app.core.BatteryInfo
+import com.hypereffects.app.core.ChargeHandler
+import com.hypereffects.app.core.Haptics
 import com.hypereffects.app.core.MediaKind
 import com.hypereffects.app.core.MediaLibrary
 import com.hypereffects.app.core.Prefs
+import com.hypereffects.app.core.Projects
 import com.hypereffects.app.core.Rules
 import com.hypereffects.app.core.Situation
 import com.hypereffects.app.core.Synth
 import com.hypereffects.app.core.Visual
 import com.hypereffects.app.render.Presets
+import com.hypereffects.app.render.Studio
+import com.hypereffects.app.render.StudioGallery
 import com.hypereffects.app.render.vivid
+import com.hypereffects.app.ui.Editor
 import com.hypereffects.app.xposed.StockSoundFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -184,9 +190,123 @@ class LogicTest {
         assertEquals(0xFF808080.toInt(), 0xFF808080.toInt().vivid(1f))
     }
 
-    @Test fun `there are thirty-six presets with unique ids`() {
-        assertEquals(36, Presets.all.size)
-        assertEquals(Presets.all.size, Presets.all.map { it.id }.toSet().size)
+    @Test fun `there are ninety-eight presets with unique ids`() {
+        assertEquals(36, Presets.builtIn.size)
+        assertEquals(98, Presets.all.size)
+        assertEquals(98, Presets.all.map { it.id }.toSet().size)
+        assertEquals(98, Presets.all.map { it.name }.toSet().size)
+    }
+
+    @Test fun `every ready-made look, move and layer is valid`() {
+        assertTrue(Studio.looks.all { r -> r.v.map.keys.all { Studio.layer.byKey.getValue(it).group in setOf("Paint", "Colour", "Battery") } })
+        assertTrue(Studio.moves.all { r -> r.name == "Still" || r.v.map.isNotEmpty() })
+        assertTrue(Studio.starts.all { it.v.map.isNotEmpty() })
+        listOf(Studio.looks, Studio.moves, Studio.starts).forEach { l -> assertEquals(l.size, l.map { it.name }.toSet().size) }
+    }
+
+    @Test fun `there are over a hundred editor controls and over five hundred things to choose`() {
+        val controls = Studio.layer.all + Studio.scene.all
+        assertEquals(Studio.layer.all.size, Studio.layer.byKey.size)
+        assertEquals(Studio.scene.all.size, Studio.scene.byKey.size)
+        assertTrue("${controls.size} controls", controls.size >= 150)
+        // A list that is used twice counts once, and "off" choices aren't counted.
+        val options = controls.filter { it.key !in setOf("base", "percent_look", "percent_font") }.map { it.options }.distinct().flatten().filter { it.first !in setOf("none", "off", "normal", "single") }
+        val added = listOf(controls.size, options.size, Presets.all.size - 36, Studio.looks.size, Studio.moves.size, Studio.starts.size, Synth.sounds.size - 12, Haptics.patterns.size - 6)
+        assertTrue("$added = ${added.sum()}", added.sum() >= 500)
+    }
+
+    @Test fun `an animation survives being saved and read back`() {
+        for (p in StudioGallery.all) {
+            val back = Projects.fromJson(org.json.JSONObject(Projects.toJson(p).toString()))
+            assertEquals(p.id, p.scene.map, back.scene.map)
+            assertEquals(p.id, p.layers.map { it.v.map }, back.layers.map { it.v.map })
+            assertEquals(p.name, back.name)
+        }
+    }
+
+    @Test fun `damaged animations open with safe values`() {
+        val p = Projects.fromJson(org.json.JSONObject("""{"app":"HyperEffects","animation":1,"scene":{"zoom":99,"nope":1},"layers":[{"v":{"shape":"rubbish","size":-5,"count":"many","neon":true,"hue":null}}]}"""))
+        assertEquals(2f, p.scene.f("zoom"))
+        val v = p.layers.single().v
+        assertEquals("circle", v.s("shape"))
+        assertEquals(.02f, v.f("size"))
+        assertEquals(8f, v.f("count"))
+        assertTrue(v.b("neon"))
+        assertEquals(null, Projects.fromText("hello"))
+        assertEquals(null, Projects.fromText("""{"layers":[]}"""))
+    }
+
+    @Test fun `the editor undoes one drag at a time`() {
+        val e = Editor(Editor.blank())
+        val before = e.project
+        repeat(20) { e.set("size", 1f + it * .05f) }
+        assertEquals(1.95f, e.values.f("size"), .001f)
+        e.set("neon", false)
+        e.undo()
+        assertEquals(1.95f, e.values.f("size"), .001f)
+        e.undo()
+        assertTrue(e.project === before)
+        assertFalse(e.canUndo)
+        e.redo()
+        assertEquals(1.95f, e.values.f("size"), .001f)
+    }
+
+    @Test fun `the editor adds, moves, locks and removes layers`() {
+        val e = Editor(Editor.blank())
+        assertTrue(e.add("Star", Studio.starts.first { it.name == "Star" }.v))
+        assertEquals(listOf("Neon ring", "Star"), e.project.layers.map { it.name })
+        e.shift(-1)
+        assertEquals(listOf("Star", "Neon ring"), e.project.layers.map { it.name })
+        e.lock()
+        e.set("size", 3f)
+        assertEquals(.9f, e.values.f("size"))
+        e.remove()
+        assertEquals(listOf("Neon ring"), e.project.layers.map { it.name })
+        e.remove()
+        assertEquals(0, e.selected)
+        e.set("zoom", 1.5f)
+        assertEquals(1.5f, e.project.scene.f("zoom"))
+        repeat(40) { e.add("More", Studio.layer.empty()) }
+        assertEquals(Projects.MAX_LAYERS, e.project.layers.size)
+    }
+
+    @Test fun `random animations stay within every limit`() {
+        repeat(200) { n ->
+            val e = Editor(Editor.mix(r = kotlin.random.Random(n)))
+            for (g in Studio.layer.groups) e.randomise(g, kotlin.random.Random(n))
+            for (l in e.project.layers) for ((k, x) in l.v.map) assertEquals(k, x, Studio.layer.byKey.getValue(k).clean(x))
+        }
+    }
+
+    @Test fun `any preset can be turned into your own`() {
+        val glass = Projects.copyOf(Presets.byRef("preset:liquid_glass")!!)
+        assertEquals("liquid_glass", glass.scene.s("base"))
+        val solar = Projects.copyOf(Presets.byRef("preset:solar")!!)
+        assertEquals(2, solar.layers.size)
+        Projects.save(solar)
+        val ref = Projects.ref(solar)
+        assertTrue(Presets.byRef(ref) === Presets.byRef(ref))
+        Prefs.animation = ref
+        Prefs.animationNight = ref
+        Projects.delete(solar)
+        assertEquals("preset:liquid_glass", Prefs.animation)
+        assertEquals("", Prefs.animationNight)
+    }
+
+    @Test fun `low battery and night can have their own animation`() {
+        Prefs.animationLow = "preset:pulse"
+        Prefs.animationNight = "preset:minimal"
+        assertEquals("preset:pulse", ChargeHandler.pickAnimation(false, 12, 12))
+        assertEquals("preset:minimal", ChargeHandler.pickAnimation(false, 60, 23))
+        assertEquals("preset:minimal", ChargeHandler.pickAnimation(false, 60, 3))
+        assertEquals("preset:liquid_glass", ChargeHandler.pickAnimation(false, 60, 12))
+        assertEquals("preset:liquid_glass", ChargeHandler.pickAnimation(false))
+    }
+
+    @Test fun `vibration patterns are well formed`() {
+        val (times, amps) = Haptics.beats(255, "30:9 70 30:5")
+        assertEquals(listOf(0L, 30L, 70L, 30L), times.toList())
+        assertEquals(listOf(0, 255, 0, 141), amps.toList())
     }
 
     @Test fun `there are more than fifty settings`() = assertTrue(Prefs.settingCount >= 50)

@@ -5,6 +5,7 @@ import com.hypereffects.app.core.AppLog
 import com.hypereffects.app.core.History
 import com.hypereffects.app.core.MediaLibrary
 import com.hypereffects.app.core.Prefs
+import com.hypereffects.app.core.Projects
 import com.hypereffects.app.core.Root
 import com.hypereffects.app.core.SoundPlayer
 
@@ -33,6 +34,7 @@ class App : Application() {
             AppLog.init(app)
             Prefs.init(app)
             MediaLibrary.init(app)
+            Projects.init(app)
             History.init(app)
             if (Prefs.rootGranted) Root.state.value = Root.State.GRANTED
             SoundPlayer.restoreVolume(app)

@@ -176,6 +176,7 @@ token = re.search(r'name="token">([^<]+)<', sh(f"cat /data/data/{PKG}/shared_pre
 token = token.group(1) if token else ""
 check("private token exists", token)
 presets = re.findall(r'Preset\("([a-z_]+)"', open("app/src/main/java/com/hypereffects/app/render/Presets.kt").read())
+studio = re.findall(r"^([a-z0-9]+)\|", open("app/src/main/java/com/hypereffects/app/render/StudioGallery.kt").read(), re.M)
 
 
 def brightness(name):
@@ -204,7 +205,7 @@ def run_preset(p, name, wait=3.2):
 
 
 if not LSPOSED:
-    check("there are 36 presets", len(presets) == 36, len(presets))
+    check("there are 98 presets", len(presets) == 36 and len(studio) == 62, f"{len(presets)} and {len(studio)}")
     print("surface blur:", sh("getprop ro.surface_flinger.supports_background_blur"), sh("dumpsys window | grep -i blur"), flush=True)
     # The app is light and the animation dark, so a bright strip means the app shows through.
     run_preset("minimal", "see-through")
@@ -365,14 +366,53 @@ if LSPOSED:
     time.sleep(20)
     shot("12-finder")
     check("hook finder lists SystemUI methods", find("Found in SystemUI"), "")
+# The editor: make one, change it, use it
+page("ANIMATION")
+tap("Make my own", scroll=2)
+wait_find("Blank page")
+tap("Blank page")
+time.sleep(4)
+sh("input tap 270 300")  # pauses the preview, so the screen settles
+time.sleep(1)
+shot("13-editor")
+check("the editor opens", find("Neon ring") and find("Scene"), "")
+tap("Layer")
+wait_find("Heart")
+tap("Heart", scroll=1)
+time.sleep(1)
+check("a layer can be added", find("Heart"), "")
+tap("Colour")
+time.sleep(1)
+shot("14-editor-colour")
+tap("Gold")
+time.sleep(1)
+sh("input swipe 270 300 340 380 400")
+time.sleep(1)
+shot("15-editor-changed")
+tap("Undo")
+tap("More")
+wait_find("Use it when charging")
+tap("Use it when charging")
+time.sleep(2)
+saved = sh(f"cat /data/data/{PKG}/files/animations.json")
+check("the animation is saved", '"shape":"heart"' in saved, saved[:400])
+sh("input keyevent HOME")
+time.sleep(1)
+new = plug()
+check("the user's own animation plays", wait_focus("ChargeActivity") and 'animation "My animation"' in new, new)
+time.sleep(1)
+shot("16-own-animation")
+sh("cmd battery unplug")
+time.sleep(2)
+
 if not LSPOSED:
     shown = []
-    for p in presets:
-        run_preset(p, f"preset-{p}")
+    for p in presets + studio:
+        run_preset(p, f"preset-{p}", 3.2 if p in presets else 1.8)
         if opened:
             shown.append(p)
     broken = [l for l in log().splitlines() if l.split("\t")[2:3] == ["render"]]
-    check("every preset ran", shown == presets and not broken, f"not shown: {set(presets) - set(shown)} {broken}")
+    check("every preset ran", shown == presets + studio and not broken, f"not shown: {set(presets + studio) - set(shown)} {broken}")
 
 sh("cmd battery reset")
 

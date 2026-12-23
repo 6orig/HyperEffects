@@ -21,7 +21,7 @@ object Synth {
     private const val RATE = 44_100
     private const val VERSION = 1
 
-    val sounds = listOf(
+    private val classics = listOf(
         BuiltinSound("glass", "Glass chime", "Two bright glass taps"),
         BuiltinSound("bloom", "Soft bloom", "Warm chord that swells"),
         BuiltinSound("droplet", "Droplet", "Single water drop"),
@@ -36,6 +36,78 @@ object Synth {
         BuiltinSound("unplug", "Step down", "Two falling notes, good for unplugging"),
     )
 
+    /** Written as id, name, description, instrument, seconds, notes (MIDI numbers) and the gap between them. */
+    private const val TUNES = """
+harp|Harp|Seven strings going up|pluck|2.2|60 64 67 71 72 76 79|.08
+kalimba|Kalimba|Thumb piano phrase|kalimba|1.6|67 72 76 74 79|.12
+musicbox|Music box|A little wound-up tune|box|2.2|84 88 91 88 96|.16
+vibes|Vibraphone|Slow, shimmering chord|vibes|2.4|60 64 67 71|.07
+celesta|Celesta|Bright falling bells|box|1.8|96 91 88 84 79|.09
+churchbell|Bell tower|One deep bell|bell|3.4|48|0
+handbells|Hand bells|Three small bells|bell|2.2|72 76 79|.18
+gong|Gong|Wide metal wash|bell|3.8|36 43|.02
+flute|Flute|Two breathy notes|flute|1.4|74 81|.22
+strings|Strings|A chord that opens up|strings|2.6|55 62 67 71 74|.06
+choir|Choir|Four warm voices|strings|2.8|48 60 64 67|0
+organ|Organ|A short, full chord|organ|1.3|60 64 67 72|0
+bass|Bass drop|One low note after another|bass|1.2|40 28|.18
+synthup|Synth riser|Stepping up fast|saw|1.2|48 55 60 67 72 79|.07
+retro|Retro win|Eight-bit fanfare|square|1.1|67 72 76 79 76 84|.08
+levelup|Level up|Game-style run|square|1.0|72 76 79 84|.07
+coin|Coin|Quick double blip|square|.6|83 88|.06
+laser|Laser|Falling zap|drop|.5|96|0
+sonar|Sonar|A ping under water|sonar|2.4|74|0
+doublesonar|Two pings|Sonar with an answer|sonar|2.6|74 69|.6
+woodblock|Wood blocks|Three dry taps|wood|.6|79 76 84|.11
+tick|Tick|The shortest one|wood|.25|91|0
+knock|Knock knock|Two soft knocks|wood|.6|48 48|.17
+heartbeat|Heartbeat|Low double beat|bass|1.3|33 31 33 31|.22
+sunrise|Sunrise|Major chord growing brighter|strings|3.0|52 59 64 68 71 76|.18
+moonlight|Moonlight|Quiet minor phrase|vibes|2.6|57 60 64 69|.2
+lofi|Lo-fi keys|Mellow seventh chord|keys|2.2|53 57 60 64|.03
+epiano|Electric piano|Six rolling notes|keys|2.2|60 64 67 65 69 72|.12
+guitar|Guitar|One strummed chord|pluck|2.4|40 47 52 56 59 64|.035
+koto|Koto|Japanese scale|pluck|2.0|69 70 74 76 81|.11
+steel|Steel drum|Island phrase|steel|1.6|72 76 79 76|.13
+raindrops|Raindrops|Scattered drops|drip|1.8|84 91 79 88 95 81|.17
+bubble|Bubbles|Rising pops|drip|1.0|72 79 86 93|.1
+spark|Spark|Tiny electric shimmer|box|.9|103 98 108 100|.05
+neon|Neon hum|Switching a sign on|organ|1.6|36 48|.25
+victory|Victory|Four proud notes|organ|1.8|60 64 67 72|.16
+arrive|Arrive|Airport-style chime|vibes|2.2|67 64 60 72|.24
+goodbye|Goodbye|Gentle falling phrase|kalimba|1.6|79 76 72 67|.14
+"""
+    private class Tune(val sound: BuiltinSound, val voice: String, val sec: Float, val notes: List<Pair<Float, Float>>)
+
+    private val tunes = TUNES.trim().lines().map { l ->
+        val p = l.split('|')
+        val gap = p[6].toFloat()
+        Tune(BuiltinSound(p[0], p[1], p[2]), p[3], p[4].toFloat(), p[5].split(' ').mapIndexed { i, n -> 440f * 2f.pow((n.toInt() - 69) / 12f) to i * gap })
+    }
+
+    val sounds = classics + tunes.map { it.sound }
+
+    /** One note of an instrument, [t] seconds after it starts. */
+    private fun voice(name: String, f: Float, t: Float): Float = when (name) {
+        "pluck" -> (sine(f, t) + .5f * sine(f * 2, t) * exp(-t * 6) + .3f * sine(f * 3, t) * exp(-t * 10) + .15f * sine(f * 4, t) * exp(-t * 16)) * exp(-t * 3.4f)
+        "kalimba" -> (sine(f, t) + .3f * sine(f * 5.4f, t) * exp(-t * 26) + .12f * noise(t) * exp(-t * 90)) * exp(-t * 5)
+        "box" -> (sine(f, t) + .35f * sine(f * 3.01f, t) * exp(-t * 12) + .1f * sine(f * 6.2f, t) * exp(-t * 24)) * exp(-t * 5.5f)
+        "vibes" -> (sine(f, t) * (1 + .22f * sine(5.2f, t)) + .22f * sine(f * 4, t) * exp(-t * 9)) * exp(-t * 2.1f)
+        "bell" -> (sine(f, t) + .7f * sine(f * 2, t) * exp(-t * 1.2f) + .55f * sine(f * 2.76f, t) * exp(-t * 2) + .35f * sine(f * 5.4f, t) * exp(-t * 4) + .2f * sine(f * 8.9f, t) * exp(-t * 9)) * exp(-t * 1.3f)
+        "flute" -> (sine(f, t) + .18f * sine(f * 2, t) + .05f * noise(t)) * (1 + .08f * sine(5f, t)) * swell(t, .07f, 3f)
+        "strings" -> (sine(f, t) + .45f * sine(f * 2.004f, t) + .28f * sine(f * 3.002f, t) + .5f * sine(f * 1.004f, t) + .12f * sine(f * 4.01f, t)) * swell(t, .35f, 1.7f)
+        "organ" -> (sine(f, t) + .5f * sine(f * 2, t) + .3f * sine(f * 3, t) + .2f * sine(f * 4, t)) * swell(t, .02f, 2.6f)
+        "bass" -> (sin(2 * PI.toFloat() * f * t + 2.4f * (1 - exp(-t * 40))) + .4f * sine(f * 2, t) + .2f * sine(f * 3, t)) * exp(-t * 5)
+        "saw" -> (sine(f, t) + sine(f * 2, t) / 2 + sine(f * 3, t) / 3 + sine(f * 4, t) / 4 + sine(f * 5, t) / 5 + sine(f * 6, t) / 6) * exp(-t * 5)
+        "square" -> (if (sine(f, t) > 0) .5f else -.5f) * exp(-t * 6)
+        "drop" -> sweep(t, f, f / 14, .22f) * exp(-t * 9)
+        "sonar" -> sine(f, t) * swell(t, .01f, 2.2f) * (1 + .15f * sine(7f, t))
+        "wood" -> (sine(f, t) + .5f * sine(f * 2.57f, t) + .2f * noise(t) * exp(-t * 200)) * exp(-t * 32)
+        "keys" -> (sine(f, t) + .5f * sin(2 * PI.toFloat() * f * t + 1.1f * exp(-t * 5) * sine(f * 14, t)) + .2f * sine(f * 2, t)) * (1 + .1f * sine(4.4f, t)) * exp(-t * 2.3f)
+        "steel" -> (sine(f, t) + .6f * sine(f * 2.01f, t) * exp(-t * 5) + .3f * sine(f * 3.03f, t) * exp(-t * 9)) * swell(t, .008f, 4f)
+        else -> sweep(t, f * .55f, f, .05f) * exp(-t * 14)
+    }
+
     @Synchronized
     fun file(context: Context, id: String): File? {
         if (sounds.none { it.id == id }) return null
@@ -48,7 +120,7 @@ object Synth {
         return f
     }
 
-    fun render(id: String): FloatArray = when (id) {
+    fun render(id: String): FloatArray = tunes.firstOrNull { it.sound.id == id }?.let { t -> notes(t.sec, *t.notes.toTypedArray()) { f, x -> voice(t.voice, f, x) } } ?: when (id) {
         "bloom" -> mix(1.8f, 261.63f, 329.63f, 392f, 523.25f) { f, t -> (sine(f, t) + .25f * sine(f * 2.003f, t)) * swell(t, .28f, 2.6f) }
         "droplet" -> buffer(.45f) { t -> sweep(t, 520f, 1350f, .055f) * exp(-t * 13f) }
         "powerup" -> buffer(1.1f) { t ->

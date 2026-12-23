@@ -97,6 +97,12 @@ object Prefs {
     var animation by pref("animation", "preset:liquid_glass")
     var separateWireless by pref("separate_wireless", false)
     var animationWireless by pref("animation_wireless", "preset:material_you")
+    var animationLow by pref("animation_low", "") // empty means the usual one
+    var lowLevel by pref("low_level", 20)
+    var animationNight by pref("animation_night", "")
+    var nightStart by pref("night_start", 22)
+    var nightEnd by pref("night_end", 7)
+    var editing by pref("editing", "", exported = false)
     var shuffleAnimation by pref("shuffle_animation", false)
     var favourites by pref("favourites", emptySet<String>())
 
@@ -109,6 +115,7 @@ object Prefs {
     var keepUntilUnplug by pref("keep_until_unplug", false)
     var fadeMs by pref("fade_ms", 450)
     var limitFps by pref("limit_fps", false)
+    var fastest by pref("fastest", true)
     var backdrop by pref("backdrop", "glass") // glass | tonal | black
     var glassDim by pref("glass_dim", 0.30f)
     var glassBlur by pref("glass_blur", 90)
@@ -131,6 +138,16 @@ object Prefs {
     var showWatts by pref("show_watts", true)
     var showTemp by pref("show_temp", false)
     var showEta by pref("show_eta", true)
+    var showAmps by pref("show_amps", false)
+    var showVolts by pref("show_volts", false)
+    var showPlug by pref("show_plug", false)
+    var showDate by pref("show_date", true)
+    var clockStyle by pref("clock_style", "auto") // auto | 12 | 24
+    var numberFont by pref("number_font", "sans")
+    var numberColour by pref("number_colour", "white") // white | theme | level
+    var numberBold by pref("number_bold", false)
+    var numberSign by pref("number_sign", true)
+    var countUp by pref("count_up", true)
     var message by pref("message", "")
     var textScale by pref("text_scale", 1f)
 
@@ -187,7 +204,8 @@ object Prefs {
     // App look
     var themeMode by pref("theme_mode", "system") // system | light | dark
     var pureBlack by pref("pure_black", false)
-    var colorSource by pref("color_source", "dynamic") // dynamic | icon | custom
+    var colorSource by pref("color_source", "dynamic") // dynamic | icon | custom | set
+    var colorSet by pref("color_set", "sunset")
     var customHue by pref("custom_hue", 265f)
 
     // Bookkeeping, never exported
@@ -275,6 +293,7 @@ object Prefs {
     fun export(): JSONObject = JSONObject().apply {
         put("app", "HyperEffects")
         put("version", 1)
+        put("animations", Projects.toJson())
         put("settings", JSONObject().apply { registry.values.filter { it.exported }.forEach { put(it.key, it.toJson()) } })
     }
 
@@ -282,6 +301,7 @@ object Prefs {
     fun importFrom(json: JSONObject) {
         require(json.optString("app") == "HyperEffects") { "This file isn't a HyperEffects backup" }
         val s = json.getJSONObject("settings")
+        json.optJSONArray("animations")?.let { a -> runCatching { Projects.restore(a) } }
         loading = true
         try {
             registry.values.filter { it.exported }.forEach { p -> runCatching { p.fromJson(s) } }
@@ -299,6 +319,18 @@ object Prefs {
             loading = false
         }
         syncHooks()
+    }
+
+    /** Moves anything that used a deleted file or animation back to a default. */
+    fun forget(ref: String) {
+        if (animation == ref) animation = "preset:liquid_glass"
+        if (animationWireless == ref) animationWireless = "preset:material_you"
+        if (animationLow == ref) animationLow = ""
+        if (animationNight == ref) animationNight = ""
+        if (soundConnect == ref) soundConnect = "builtin:glass"
+        if (soundDisconnect == ref) soundDisconnect = "stock"
+        if (soundFull == ref) soundFull = "silent"
+        if (ref in favourites) favourites = favourites - ref
     }
 
     private fun <T : Any> resetOne(p: Pref<T>) = p.set(p.default)

@@ -79,7 +79,7 @@ object ChargeHandler {
         val s = situation(context, info)
         val d = Rules.decide(s)
         lastShownAt = pluggedAt
-        val animation = pickAnimation(info.wireless)
+        val animation = pickAnimation(info.wireless, info.level, Calendar.getInstance()[Calendar.HOUR_OF_DAY])
         val parts = mutableListOf<String>()
         if (d.sound) {
             val sound = pickSound()
@@ -174,10 +174,13 @@ object ChargeHandler {
         )
     }
 
-    fun pickAnimation(wireless: Boolean): String {
+    /** [level] and [hour] are left out for previews, which show the usual animation. */
+    fun pickAnimation(wireless: Boolean, level: Int = 101, hour: Int = -1): String {
         val pick = when {
             Prefs.crashCount >= 3 -> "preset:ripple"
-            Prefs.shuffleAnimation -> Prefs.favourites.ifEmpty { Presets.all.map { it.ref }.toSet() }.random()
+            Prefs.animationLow.isNotEmpty() && level <= Prefs.lowLevel -> Prefs.animationLow
+            Prefs.animationNight.isNotEmpty() && hour >= 0 && Rules.inQuietHours(hour * 60, Prefs.nightStart * 60, Prefs.nightEnd * 60) -> Prefs.animationNight
+            Prefs.shuffleAnimation -> Prefs.favourites.ifEmpty { (Presets.all.map { it.ref } + Projects.list.map(Projects::ref)).toSet() }.random()
             wireless && Prefs.separateWireless -> Prefs.animationWireless
             else -> Prefs.animation
         }

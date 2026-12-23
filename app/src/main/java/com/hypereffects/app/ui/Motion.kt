@@ -1,5 +1,6 @@
 package com.hypereffects.app.ui
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
@@ -102,5 +103,18 @@ fun Modifier.pressBounce(source: InteractionSource, depth: Float = .045f): Modif
     return graphicsLayer {
         scaleX = s
         scaleY = s
+    }
+}
+
+/** Asks for the display's highest refresh rate at the current resolution. */
+fun Activity.runFastest() {
+    @Suppress("DEPRECATION")
+    val d = windowManager.defaultDisplay ?: return
+    val now = d.mode
+    val best = if (Prefs.fastest && !Prefs.limitFps) d.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.maxByOrNull { it.refreshRate }?.modeId ?: 0 else 0
+    val lp = window.attributes
+    if (lp.preferredDisplayModeId != best) {
+        lp.preferredDisplayModeId = best
+        window.attributes = lp
     }
 }

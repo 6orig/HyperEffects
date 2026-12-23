@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.hypereffects.app.core.Prefs
 import kotlin.math.roundToInt
 
 /** Space the floating bar covers at the bottom of every page. */
@@ -201,3 +202,11 @@ fun ChoiceRow(title: String, options: List<Pair<String, String>>, value: String,
 
 @Composable
 fun ContentRow(content: @Composable () -> Unit) = RowShell { content() }
+
+/** Where the app and the animations get their colours. */
+@Composable
+fun ColourRows() {
+    ChoiceRow("Colours from", listOf("dynamic" to "Wallpaper", "icon" to "App icon", "custom" to "My colour", "set" to "A colour set"), Prefs.colorSource, "Used by the app and the animations") { Prefs.colorSource = it }
+    if (Prefs.colorSource == "custom") SliderRow("Hue", Prefs.customHue, 0f..360f, { "${it.toInt()}°" }) { Prefs.customHue = it }
+    if (Prefs.colorSource == "set") ChoiceRow("Colour set", ColorSets.map { it.id to it.name }, Prefs.colorSet) { Prefs.colorSet = it }
+}

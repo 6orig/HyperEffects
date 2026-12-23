@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.hypereffects.app.ui.AppRoot
 import com.hypereffects.app.ui.HyperTheme
 import com.hypereffects.app.ui.Page
+import com.hypereffects.app.ui.runFastest
 
 class MainActivity : ComponentActivity() {
     /** Page requested by a launcher shortcut, consumed by the UI. */
@@ -20,6 +21,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) route(intent)
         setContent { HyperTheme { AppRoot(request, previewRequest) } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        runFastest()
     }
 
     override fun onNewIntent(intent: Intent) {

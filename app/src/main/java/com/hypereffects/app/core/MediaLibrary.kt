@@ -136,13 +136,7 @@ object MediaLibrary {
     fun delete(item: MediaItem) {
         File(dir, item.id).delete()
         save(items.value.filter { it.id != item.id })
-        val ref = item.ref
-        if (Prefs.animation == ref) Prefs.animation = "preset:liquid_glass"
-        if (Prefs.animationWireless == ref) Prefs.animationWireless = "preset:material_you"
-        if (Prefs.soundConnect == ref) Prefs.soundConnect = "builtin:glass"
-        if (Prefs.soundDisconnect == ref) Prefs.soundDisconnect = "stock"
-        if (Prefs.soundFull == ref) Prefs.soundFull = "silent"
-        if (ref in Prefs.favourites) Prefs.favourites = Prefs.favourites - ref
+        Prefs.forget(item.ref)
     }
 
     fun totalSize(): Long = items.value.sumOf { it.size }

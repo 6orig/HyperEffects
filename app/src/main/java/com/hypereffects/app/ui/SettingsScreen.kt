@@ -108,8 +108,7 @@ fun SettingsScreen(open: (Page) -> Unit) {
                 ChoiceRow("Theme", listOf("system" to "System", "light" to "Light", "dark" to "Dark"), Prefs.themeMode) { Prefs.themeMode = it }
                 SwitchRow("Pure black", Prefs.pureBlack, "In dark theme") { Prefs.pureBlack = it }
                 SwitchRow("Motion blur in the app", Prefs.appMotionBlur, "Pages and cards smear as they move. Needs Android 12.") { Prefs.appMotionBlur = it }
-                ChoiceRow("Colours from", listOf("dynamic" to "Wallpaper", "icon" to "App icon", "custom" to "My colour"), Prefs.colorSource) { Prefs.colorSource = it }
-                if (Prefs.colorSource == "custom") SliderRow("Hue", Prefs.customHue, 0f..360f, { "${it.toInt()}°" }) { Prefs.customHue = it }
+                ColourRows()
             }
         }
         item {

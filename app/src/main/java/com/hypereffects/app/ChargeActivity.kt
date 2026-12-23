@@ -45,6 +45,7 @@ import com.hypereffects.app.core.SoundPlayer
 import com.hypereffects.app.core.rememberBattery
 import com.hypereffects.app.ui.ChargeScene
 import com.hypereffects.app.ui.HyperTheme
+import com.hypereffects.app.ui.runFastest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -116,6 +117,7 @@ class ChargeActivity : ComponentActivity() {
         liveBlur = Behind.wanted && Behind.systemBlur(this)
         if (Build.VERSION.SDK_INT >= 31 && liveBlur) lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
         window.attributes = lp
+        runFastest()
     }
 
     private fun blurBehind(radius: Int) {
