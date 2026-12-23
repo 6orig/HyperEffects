@@ -100,7 +100,7 @@ fun HomeScreen(open: (Page) -> Unit) {
                 Tile("Choose sound", if (Prefs.shuffleSound) "Shuffling" else SoundPlayer.name(Prefs.soundConnect), Icons.Rounded.LibraryMusic, MaterialTheme.colorScheme.tertiaryContainer, Modifier.weight(1f)) { open(Page.SOUND) }
             }
         }
-        item { Group { NavRow("Make your own animation", "${Presets.all.size} to start from, or a blank page", Icons.Rounded.Brush) { open(Page.ANIMATION) } } }
+        item { Group { NavRow("Make your own animation", "${Presets.all.size} to start from, or a blank page", Icons.Rounded.Brush) { makeRequest.value = true; open(Page.ANIMATION) } } }
         item { StatusCard() }
         item { BatteryCard(battery) }
         item {

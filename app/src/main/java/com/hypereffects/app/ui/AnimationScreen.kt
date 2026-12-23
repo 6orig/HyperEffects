@@ -90,6 +90,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
 
+/** Whether the "Make my own" menu is open. Home opens it too. */
+internal val makeRequest = mutableStateOf(false)
+
 @Composable
 fun AnimationScreen(open: (Page) -> Unit) {
     val context = LocalContext.current
@@ -101,7 +104,7 @@ fun AnimationScreen(open: (Page) -> Unit) {
     var slot by rememberSaveable { mutableStateOf("wired") }
     var filter by rememberSaveable { mutableStateOf("all") }
     var query by rememberSaveable { mutableStateOf("") }
-    var making by remember { mutableStateOf(false) }
+    var making by makeRequest
     val clipboard = LocalClipboardManager.current
     val selected = when (slot) { "wireless" -> Prefs.animationWireless; "low" -> Prefs.animationLow; "night" -> Prefs.animationNight; else -> Prefs.animation }
 

@@ -194,8 +194,8 @@ def detail(name):
 def run_preset(p, name, wait=3.2):
     sh(f"am start -n {PKG}/.ChargeActivity --es token {token} --es animation preset:{p} --ez test true")
     global opened
+    opened = wait_focus("ChargeActivity", 15)
     time.sleep(wait)
-    opened = wait_focus("ChargeActivity")
     shot(name)
     if opened:
         sh("input keyevent BACK")
@@ -367,8 +367,15 @@ if LSPOSED:
     shot("12-finder")
     check("hook finder lists SystemUI methods", find("Found in SystemUI"), "")
 # The editor: make one, change it, use it
-page("ANIMATION")
-tap("Make my own", scroll=2)
+sh(f"am start -W -n {PKG}/.MainActivity")
+time.sleep(1.5)
+tap("Settings")
+wide = [n for n in nodes() if n.get("text") == "Full screen"]  # the pill was on; the second one is for an unlocked phone
+if wide:
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", wide[-1].get("bounds")))
+    sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+tap("Home")
+tap("Make your own animation", scroll=4)
 wait_find("Blank page")
 tap("Blank page")
 time.sleep(4)
@@ -408,7 +415,7 @@ time.sleep(2)
 if not LSPOSED:
     shown = []
     for p in presets + studio:
-        run_preset(p, f"preset-{p}", 3.2 if p in presets else 1.8)
+        run_preset(p, f"preset-{p}", 2.5)
         if opened:
             shown.append(p)
     broken = [l for l in log().splitlines() if l.split("\t")[2:3] == ["render"]]
