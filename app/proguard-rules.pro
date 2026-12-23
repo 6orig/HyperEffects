@@ -3,3 +3,4 @@
 -keep class com.hypereffects.app.core.ModuleStatus { *; }
 -dontwarn de.robv.android.xposed.**
 -keepattributes SourceFile,LineNumberTable
+-dontwarn javax.annotation.**
