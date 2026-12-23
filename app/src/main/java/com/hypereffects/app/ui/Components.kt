@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.hypereffects.app.core.Prefs
+import com.hypereffects.app.render.Presets
 import kotlin.math.roundToInt
 
 /** Space the floating bar covers at the bottom of every page. */
@@ -157,7 +158,7 @@ fun InfoRow(title: String, detail: String? = null, trailing: @Composable () -> U
 
 /** Slider that only writes the setting when released, so dragging stays smooth. */
 @Composable
-fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>, label: (Float) -> String, detail: String? = null, onChange: (Float) -> Unit) {
+fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>, label: (Float) -> String, detail: String? = null, instant: Boolean = false, onChange: (Float) -> Unit) {
     var live by remember(value) { mutableFloatStateOf(value) }
     RowShell {
         Column {
@@ -166,7 +167,7 @@ fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float
                 Text(label(live), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
             Slider(
-                live, { live = it }, onValueChangeFinished = { onChange(live) }, valueRange = range,
+                live, { live = it; if (instant) onChange(it) }, onValueChangeFinished = { onChange(live) }, valueRange = range,
                 modifier = Modifier.semantics { contentDescription = title; stateDescription = label(live) },
             )
         }
@@ -177,6 +178,13 @@ fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float
 fun IntSliderRow(title: String, value: Int, range: IntRange, step: Int = 1, label: (Int) -> String, detail: String? = null, onChange: (Int) -> Unit) {
     fun snap(f: Float) = ((f - range.first) / step).roundToInt() * step + range.first
     SliderRow(title, value.toFloat(), range.first.toFloat()..range.last.toFloat(), { label(snap(it)) }, detail) { onChange(snap(it)) }
+}
+
+/** Resizes the chosen animation while the slider moves. Own videos and pictures keep a size of their own. */
+@Composable
+fun SizeRow() {
+    if (Presets.byRef(Prefs.animation) != null) SliderRow("Size", Prefs.scale, .2f..1.6f, ::percent, "How big the animation is on the screen", instant = true) { Prefs.scale = it }
+    else SliderRow("Size", Prefs.mediaScale, .2f..1.6f, ::percent, "How big your own animation is on the screen", instant = true) { Prefs.mediaScale = it }
 }
 
 /** Every option visible at once as chips, so choices never hide in a menu. */

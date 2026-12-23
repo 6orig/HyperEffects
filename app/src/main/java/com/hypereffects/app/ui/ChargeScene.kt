@@ -292,7 +292,10 @@ fun AnimationLayer(ref: String, level: Float, withSound: Boolean = false, startA
     val file = MediaLibrary.file(ref)
     val preset = Presets.byRef(ref) ?: if (item == null || file == null || broken) Presets.all.first() else null
     if (preset != null) PresetCanvas(preset, level, startAt = startAt, opening = opening)
-    else MediaAnimation(file!!, item!!.kind, withSound) { broken = true }
+    else {
+        val size = Prefs.mediaScale
+        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = size; scaleY = size }) { MediaAnimation(file!!, item!!.kind, withSound) { broken = true } }
+    }
 }
 
 /** Quick off the mark, then a long settle. */

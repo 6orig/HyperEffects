@@ -191,6 +191,7 @@ fun AnimationScreen(open: (Page) -> Unit) {
         full("options") {
             Group {
                 NavRow("Customise look", "Motion blur, background, colours, size and text", Icons.Rounded.Tune) { open(Page.LOOK) }
+                SizeRow()
                 SwitchRow("Shuffle", Prefs.shuffleAnimation, if (Prefs.favourites.isEmpty()) "A different preset each time. Mark favourites to limit it." else "Picks from your ${Prefs.favourites.size} favourites") { Prefs.shuffleAnimation = it }
                 SwitchRow("Different one for wireless", Prefs.separateWireless) { Prefs.separateWireless = it; slot = if (it) "wireless" else "wired" }
                 SwitchRow("Different one on a low battery", Prefs.animationLow.isNotEmpty()) { Prefs.animationLow = if (it) Prefs.animation else ""; slot = if (it) "low" else "wired" }
@@ -311,7 +312,7 @@ fun EditMediaDialog(item: MediaItem, onClose: () -> Unit) {
     )
 }
 
-private fun percent(v: Float) = "${(v * 100).toInt()}%"
+internal fun percent(v: Float) = "${(v * 100).toInt()}%"
 
 @Composable
 fun LookScreen(back: () -> Unit) {
@@ -353,7 +354,7 @@ fun LookScreen(back: () -> Unit) {
         }
         item {
             Group("Layout") {
-                SliderRow("Size", Prefs.scale, .6f..1.6f, ::percent) { Prefs.scale = it }
+                SizeRow()
                 SliderRow("Distance from the top", Prefs.centerY, .3f..0.7f, ::percent) { Prefs.centerY = it }
             }
         }

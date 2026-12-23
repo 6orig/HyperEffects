@@ -109,7 +109,8 @@ object Prefs {
     // Animation look
     var speed by pref("speed", 1f)
     var density by pref("density", 1f)
-    var scale by pref("scale", 1f)
+    var scale by pref("scale", .8f)
+    var mediaScale by pref("media_scale", 1f) // the user's own videos, pictures and Lottie files
     var centerY by pref("center_y", 0.46f)
     var durationSec by pref("duration_sec", 6)
     var keepUntilUnplug by pref("keep_until_unplug", false)

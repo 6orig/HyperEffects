@@ -94,6 +94,7 @@ fun HomeScreen(open: (Page) -> Unit) {
         }
         item { ModeCard() }
         item { Hero(battery) }
+        item { Group { SizeRow() } }
         item {
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Tile("Choose animation", if (Prefs.shuffleAnimation) "Shuffling" else Presets.nameOf(Prefs.animation), Icons.Rounded.AutoAwesome, MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f)) { open(Page.ANIMATION) }

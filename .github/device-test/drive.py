@@ -313,7 +313,7 @@ time.sleep(2)
 
 # Back to a preset for the pill
 page("ANIMATION")
-tap("Liquid Glass", exact=False, scroll=3)
+tap("Liquid Glass", exact=False, scroll=5)
 sh(f"am start -W -n {PKG}/.MainActivity")
 time.sleep(1.5)
 tap("Settings")
@@ -431,6 +431,24 @@ if not LSPOSED:
             shown.append(p)
     broken = [l for l in log().splitlines() if l.split("\t")[2:3] == ["render"]]
     check("every preset ran", shown == presets + studio and not broken, f"not shown: {set(presets + studio) - set(shown)} {broken}")
+
+    # The size slider on Home makes the animation smaller
+    sh(f"am start -W -n {PKG}/.MainActivity")
+    time.sleep(1.5)
+    tap("Home")
+    for _ in range(3):
+        sh("input swipe 270 400 270 1000 150")
+        time.sleep(.7)
+    bars = [n for n in nodes() if n.get("content-desc") == "Size"]
+    if bars:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", bars[-1].get("bounds")))
+        y = (y1 + y2) // 2
+        sh(f"input swipe {(x1 + x2) // 2} {y} {x1 + (x2 - x1) // 6} {y} 600")
+        time.sleep(1)
+    shot("17-size-home")
+    size = re.search(r'name="scale" value="([\d.]+)"', sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml"))
+    check("the size slider shrinks the animation", size and float(size.group(1)) < .6, size and size.group(1))
+    run_preset("liquid_glass", "18-size-small", 4)
 
 sh("cmd battery reset")
 

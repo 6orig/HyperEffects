@@ -23,6 +23,7 @@ Without LSPosed, a background service detects the charger instead. The phone's o
 - **Smooth:** runs at the screen's highest refresh rate, lowers detail when a phone can't keep up, and carries on without a jump after a hitch.
 - **See-through background:** your screen or wallpaper shows behind the animation, blurred. Android does the blur where the phone supports it, otherwise root does. Without either it's only darkened. Tinted and black backgrounds are also there.
 - **Motion blur** on moving light, on the charging screen's text and on the app's own pages. Each has its own setting.
+- **Resize:** a size slider on Home, from 20% to 160%, for presets and for your own videos.
 - **Look:** speed, particles, size, position, colour, 16 colour sets, number font, clock style and background can be changed.
 - **Different animations** for wireless charging, a low battery and the night.
 - **Your own files:** videos, pictures, GIFs, Lottie animations and any sound the phone can play.
