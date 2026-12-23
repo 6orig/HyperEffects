@@ -194,10 +194,13 @@ def run_preset(p, name, wait=3.2):
     sh(f"am start -n {PKG}/.ChargeActivity --es token {token} --es animation preset:{p} --ez test true")
     global opened
     time.sleep(wait)
-    opened = "ChargeActivity" in focus()
+    opened = wait_focus("ChargeActivity")
     shot(name)
-    sh("input keyevent BACK")
-    time.sleep(1)
+    if opened:
+        sh("input keyevent BACK")
+        end = time.time() + 10
+        while time.time() < end and "ChargeActivity" in focus():
+            time.sleep(.3)
 
 
 if not LSPOSED:

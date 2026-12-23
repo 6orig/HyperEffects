@@ -154,7 +154,8 @@ class ChargeActivity : ComponentActivity() {
         LaunchedEffect(closing) {
             if (closing) {
                 show.animateTo(0f, tween(Prefs.fadeMs.coerceAtMost(600)))
-                close()
+                // Plugged in again during the fade: the next run has this window now.
+                if (closing) close()
             }
         }
         BackHandler { dismiss() }
