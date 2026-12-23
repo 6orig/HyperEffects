@@ -77,7 +77,7 @@ class ChargeActivity : ComponentActivity() {
         setUpWindow()
         registerReceiver(unplugged, IntentFilter(Intent.ACTION_POWER_DISCONNECTED))
         listening = true
-        setContent { HyperTheme(dark = true) { key(runId) { Content() } } }
+        setContent { HyperTheme(dark = true, styled = false) { key(runId) { Content() } } }
     }
 
     override fun onNewIntent(intent: Intent) {

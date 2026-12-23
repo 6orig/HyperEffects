@@ -11,6 +11,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -137,18 +138,23 @@ fun isDark() = when (Prefs.themeMode) {
 }
 
 @Composable
-fun HyperTheme(dark: Boolean = isDark(), content: @Composable () -> Unit) {
+fun HyperTheme(dark: Boolean = isDark(), styled: Boolean = true, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
-    val scheme = remember(dark, Prefs.pureBlack, Prefs.colorSource, Prefs.customHue, Prefs.colorSet, config) { schemeFor(context, dark, Prefs.pureBlack) }
+    // The charging screen keeps the colours picked for the animations, whatever the app design is.
+    val style = if (styled) UiStyle.of(Prefs.uiStyle) else UiStyle.MATERIAL
+    val scheme = remember(dark, Prefs.pureBlack, Prefs.colorSource, Prefs.customHue, Prefs.colorSet, config, style) {
+        style.colours(schemeFor(context, dark, Prefs.pureBlack), dark, Prefs.pureBlack)
+    }
     val base = Typography()
-    MaterialTheme(
-        colorScheme = scheme,
-        typography = base.copy(
-            headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
-            titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-            titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        ),
-        content = content,
+    val type = base.copy(
+        headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp, fontFamily = style.font),
+        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = style.font),
+        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontFamily = style.font),
+        titleSmall = base.titleSmall.copy(fontFamily = style.font),
+        labelLarge = base.labelLarge.copy(fontFamily = style.font),
     )
+    CompositionLocalProvider(LocalUiStyle provides style) {
+        MaterialTheme(colorScheme = scheme, typography = type, content = content)
+    }
 }

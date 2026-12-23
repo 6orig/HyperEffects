@@ -105,7 +105,8 @@ fun SettingsScreen(open: (Page) -> Unit) {
         }
         item {
             Group("App look") {
-                ChoiceRow("Theme", listOf("system" to "System", "light" to "Light", "dark" to "Dark"), Prefs.themeMode) { Prefs.themeMode = it }
+                ChoiceRow("Design", UiStyle.entries.map { it.id to it.label }, Prefs.uiStyle, "How the app looks. Colour choices below apply to the app only in Material You.") { Prefs.uiStyle = it }
+                ChoiceRow("Light or dark", listOf("system" to "System", "light" to "Light", "dark" to "Dark"), Prefs.themeMode) { Prefs.themeMode = it }
                 SwitchRow("Pure black", Prefs.pureBlack, "In dark theme") { Prefs.pureBlack = it }
                 SwitchRow("Motion blur in the app", Prefs.appMotionBlur, "Pages and cards smear as they move. Needs Android 12.") { Prefs.appMotionBlur = it }
                 ColourRows()

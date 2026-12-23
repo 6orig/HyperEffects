@@ -29,11 +29,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -79,6 +81,7 @@ import com.hypereffects.app.core.ChargeHandler
 import com.hypereffects.app.core.Engine
 import com.hypereffects.app.core.Prefs
 import com.hypereffects.app.core.SoundPlayer
+import com.hypereffects.app.core.TempService
 import kotlinx.coroutines.launch
 
 /** Pages with an icon are on the floating bar; the rest open from one of them. */
@@ -86,6 +89,7 @@ enum class Page(val label: String = "", val icon: ImageVector? = null) {
     HOME("Home", Icons.Rounded.Home),
     ANIMATION("Animation", Icons.Rounded.AutoAwesome),
     SOUND("Sound", Icons.Rounded.MusicNote),
+    TEMPDES("TempDes", Icons.Rounded.Thermostat),
     SETTINGS("Settings", Icons.Rounded.Settings),
     LOOK, FIX, HISTORY, LOG, STOCK, FINDER, EDITOR;
 
@@ -133,6 +137,7 @@ fun AppRoot(request: MutableState<Page?>, previewRequest: MutableState<Boolean>)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { Engine.ping(context) } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (ChargeActivity.current == null) SoundPlayer.stop() }
     LaunchedEffect(Prefs.enabled, Prefs.engine, Prefs.shouldMuteStock) { Engine.sync(context) }
+    LaunchedEffect(Prefs.tempEnabled) { TempService.sync(context) }
 
     val dark = isDark()
     val view = LocalView.current
@@ -153,14 +158,16 @@ fun AppRoot(request: MutableState<Page?>, previewRequest: MutableState<Boolean>)
         }
     }
     CompositionLocalProvider(LocalToast provides toast) {
+        val style = LocalUiStyle.current
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Box(Modifier.fillMaxSize()) {
+            Box(with(style) { Modifier.fillMaxSize().wallpaper(MaterialTheme.colorScheme.surface) }) {
                 AnimatedContent(page, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) using null }, label = "page") { p ->
                     Box(Modifier.fillMaxSize().then(pageMotion { travel[1] })) { saver.SaveableStateProvider(p.name) {
                         when (p) {
                             Page.HOME -> HomeScreen(open)
                             Page.ANIMATION -> AnimationScreen(open)
                             Page.SOUND -> SoundScreen(open)
+                            Page.TEMPDES -> TempScreen()
                             Page.SETTINGS -> SettingsScreen(open)
                             Page.LOOK -> LookScreen(back)
                             Page.FIX -> FixScreen(back, open)
@@ -203,9 +210,12 @@ private fun FloatingBar(current: Page, onSelect: (Page) -> Unit, modifier: Modif
     val slow = spring<Float>(.82f, 320f)
     val left by animateFloatAsState(at.first, if (!placed) snap() else if (move[1] > 0) slow else quick, label = "left")
     val right by animateFloatAsState(at.second, if (!placed) snap() else if (move[1] > 0) quick else slow, label = "right")
+    val style = LocalUiStyle.current
     Surface(
         modifier.navigationBarsPadding().padding(bottom = 14.dp),
-        shape = CircleShape, color = scheme.surfaceContainerHighest, shadowElevation = 6.dp,
+        shape = if (style == UiStyle.ONEUI || style == UiStyle.NOTHING) RoundedCornerShape(style.corner) else CircleShape,
+        color = if (style == UiStyle.GLASS) scheme.surfaceContainerHighest.copy(alpha = .72f) else scheme.surfaceContainerHighest,
+        border = style.border(isDark()), shadowElevation = if (style == UiStyle.GLASS) 0.dp else 6.dp,
     ) {
         Row(
             Modifier.padding(6.dp).drawBehind {
@@ -233,7 +243,7 @@ private fun FloatingBar(current: Page, onSelect: (Page) -> Unit, modifier: Modif
                         .height(52.dp).clip(CircleShape)
                         .selectable(on, touch, LocalIndication.current, role = Role.Tab) { onSelect(p) }
                         .pressBounce(touch, .12f)
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(

@@ -12,6 +12,9 @@ import com.hypereffects.app.core.Projects
 import com.hypereffects.app.core.Rules
 import com.hypereffects.app.core.Situation
 import com.hypereffects.app.core.Synth
+import com.hypereffects.app.core.TempDesigns
+import com.hypereffects.app.core.TempMode
+import com.hypereffects.app.core.TempWatch
 import com.hypereffects.app.core.Visual
 import com.hypereffects.app.render.Presets
 import com.hypereffects.app.render.Studio
@@ -333,4 +336,25 @@ class LogicTest {
     }
 
     @Test fun `there are more than fifty settings`() = assertTrue(Prefs.settingCount >= 50)
+
+    @Test fun `there are at least 50 temperature designs with their own ids`() {
+        val all = TempDesigns.presets
+        assertTrue(all.size >= 50)
+        assertEquals(all.size, all.map { it.id }.toSet().size)
+        assertEquals(all.size, all.map { it.name }.toSet().size)
+        assertEquals(all, TempDesigns.custom(TempDesigns.encode(all)))
+    }
+
+    @Test fun `temperature plays once each time it leaves the range`() {
+        val w = TempWatch()
+        assertEquals(null, w.check(25f, 10, 42, 0, 0))
+        assertEquals(TempMode.HOT, w.check(43f, 10, 42, 1, 0))
+        assertEquals(null, w.check(44f, 10, 42, 2, 0))
+        assertEquals(null, w.check(41f, 10, 42, 3, 0))
+        assertEquals(null, w.check(43f, 10, 42, 4, 0))
+        assertEquals(null, w.check(30f, 10, 42, 5, 0))
+        assertEquals(TempMode.HOT, w.check(43f, 10, 42, 6, 0))
+        assertEquals(TempMode.COLD, w.check(5f, 10, 42, 7, 0))
+        assertEquals(null, w.check(5f, null, null, 8, 0))
+    }
 }

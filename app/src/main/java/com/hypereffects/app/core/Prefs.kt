@@ -203,7 +203,20 @@ object Prefs {
     var heatLimit by pref("heat_limit", 43)
     var slowAlert by pref("slow_alert", false)
 
+    // TempDes
+    var tempEnabled by pref("temp_enabled", false)
+    var coldOn by pref("cold_on", true)
+    var hotOn by pref("hot_on", true)
+    var coldLimit by pref("cold_limit", 10)
+    var hotLimit by pref("hot_limit", 42)
+    var coldDesign by pref("cold_design", "cold_0_0")
+    var hotDesign by pref("hot_design", "hot_0_0")
+    var tempCustom by pref("temp_custom", "")
+    var tempSeconds by pref("temp_seconds", 8)
+    var tempGapMin by pref("temp_gap_min", 10)
+
     // App look
+    var uiStyle by pref("ui_style", "material") // material | glass | oneui | miuix | nothing
     var themeMode by pref("theme_mode", "system") // system | light | dark
     var pureBlack by pref("pure_black", false)
     var colorSource by pref("color_source", "dynamic") // dynamic | icon | custom | set

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +41,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -84,8 +84,8 @@ fun PageTitle(title: String, subtitle: String?, onBack: (() -> Unit)?) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             Spacer(Modifier.width(4.dp))
         }
-        Column(Modifier.padding(start = if (onBack == null) 8.dp else 0.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
+        Column(Modifier.padding(start = if (onBack == null) 8.dp else 0.dp, top = if (onBack == null) LocalUiStyle.current.titleTop else 0.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineLarge.copy(fontWeight = LocalUiStyle.current.titleWeight), modifier = Modifier.semantics { heading() })
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -101,13 +101,23 @@ fun Group(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp).semantics { heading() },
             )
         }
-        Column(Modifier.animateContentSize(spring(.82f, 420f)).clip(RoundedCornerShape(26.dp)), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+        val style = LocalUiStyle.current
+        val border = if (style == UiStyle.NOTHING) null else style.border(isDark())
+        val shape = RoundedCornerShape(style.corner)
+        Column(
+            Modifier.animateContentSize(spring(.82f, 420f)).clip(shape).then(if (border != null) Modifier.border(border, shape) else Modifier),
+            verticalArrangement = Arrangement.spacedBy(style.gap), content = content,
+        )
     }
 }
 
 @Composable
 private fun RowShell(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+    val style = LocalUiStyle.current
+    Surface(
+        Modifier.fillMaxWidth(), shape = RoundedCornerShape(style.innerCorner), color = style.card(),
+        border = if (style == UiStyle.NOTHING) style.border(isDark()) else null,
+    ) {
         Box(modifier.padding(horizontal = 18.dp, vertical = 14.dp).heightIn(min = 32.dp), contentAlignment = Alignment.CenterStart) { content() }
     }
 }
@@ -133,7 +143,7 @@ fun SwitchRow(title: String, checked: Boolean, detail: String? = null, onChange:
     RowShell(Modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Labels(title, detail)
-            Switch(checked, null)
+            StyledSwitch(checked)
         }
     }
 }

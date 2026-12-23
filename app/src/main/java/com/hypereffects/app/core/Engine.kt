@@ -289,6 +289,7 @@ class BootReceiver : BroadcastReceiver() {
     @SuppressLint("UnsafeProtectedBroadcastReceiver")
     override fun onReceive(context: Context, intent: Intent) {
         Engine.sync(context)
+        TempService.sync(context)
     }
 }
 

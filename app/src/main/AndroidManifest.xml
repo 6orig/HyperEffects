@@ -60,6 +60,25 @@
             android:taskAffinity=""
             android:theme="@style/Theme.HyperEffects.Charge" />
 
+        <activity
+            android:name=".TempActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.HyperEffects.Charge" />
+
+        <service
+            android:name=".core.TempService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Watches the battery temperature to show the chosen cold or hot animation" />
+        </service>
+
         <!-- Exported for the hooks; every call is checked against the caller's uid. -->
         <provider
             android:name=".core.BridgeProvider"
