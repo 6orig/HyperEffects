@@ -1,5 +1,7 @@
 package com.hypereffects.app.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,14 +89,14 @@ fun PageTitle(title: String, subtitle: String?, onBack: (() -> Unit)?) {
 /** A titled run of rows that reads as one rounded block with hairline gaps. */
 @Composable
 fun Group(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.appear().fillMaxWidth()) {
         if (title != null) {
             Text(
                 title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp).semantics { heading() },
             )
         }
-        Column(Modifier.clip(RoundedCornerShape(26.dp)), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
+        Column(Modifier.animateContentSize(spring(.82f, 420f)).clip(RoundedCornerShape(26.dp)), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
     }
 }
 

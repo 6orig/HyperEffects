@@ -109,9 +109,13 @@ object Prefs {
     var keepUntilUnplug by pref("keep_until_unplug", false)
     var fadeMs by pref("fade_ms", 450)
     var limitFps by pref("limit_fps", false)
-    var backdrop by pref("backdrop", "tonal") // tonal | black | glass
-    var glassDim by pref("glass_dim", 0.55f)
-    var glassBlur by pref("glass_blur", 60)
+    var backdrop by pref("backdrop", "glass") // glass | tonal | black
+    var glassDim by pref("glass_dim", 0.30f)
+    var glassBlur by pref("glass_blur", 90)
+    var motionBlur by pref("motion_blur", 0.5f)
+    var appMotionBlur by pref("app_motion_blur", true)
+    var opening by pref("opening", true)
+    var vivid by pref("vivid", 0.65f)
     var overrideBrightness by pref("override_brightness", false)
     var brightness by pref("brightness", 0.8f)
     var lockPortrait by pref("lock_portrait", true)
@@ -201,6 +205,10 @@ object Prefs {
         app = context.applicationContext
         val p = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
         sp = p
+        if (p.getInt("look_version", 1) < 2) {
+            // The see-through background became the default; installs from before get it too.
+            p.edit().remove("backdrop").remove("glass_dim").remove("glass_blur").putInt("look_version", 2).apply()
+        }
         loading = true
         registry.values.forEach { it.load(p) }
         if (token.isEmpty()) token = UUID.randomUUID().toString()
@@ -230,7 +238,6 @@ object Prefs {
     val shouldMuteStock: Boolean
         get() = enabled && muteStock && (soundConnect != "stock" || shuffleSound)
 
-    /** Copies what the hooks need into the file LSPosed lets them read. */
     /** What the hooks need, sent to them each time they check in. */
     fun hookConfig() = Bundle().apply {
         putBoolean("enabled", enabled && engine != "service")
@@ -241,6 +248,7 @@ object Prefs {
         putStringArrayList("blocked", ArrayList(if (enabled) blockedHooks.sorted() else emptyList()))
     }
 
+    /** Copies what the hooks need into the file LSPosed lets them read, and tells them to check in. */
     @SuppressLint("WorldReadableFiles")
     @Suppress("DEPRECATION")
     fun syncHooks() {

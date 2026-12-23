@@ -9,7 +9,11 @@ import android.media.MediaPlayer
 import android.view.Surface
 import android.view.TextureView
 import android.widget.ImageView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -38,7 +43,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -61,6 +70,7 @@ import com.hypereffects.app.core.MediaKind
 import com.hypereffects.app.core.MediaLibrary
 import com.hypereffects.app.core.Prefs
 import com.hypereffects.app.render.Frame
+import com.hypereffects.app.render.Opening
 import com.hypereffects.app.render.Palette
 import com.hypereffects.app.render.Preset
 import com.hypereffects.app.render.Presets
@@ -72,26 +82,46 @@ import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun rememberPalette(): Palette {
     val context = LocalContext.current
     val config = LocalConfiguration.current
-    return remember(Prefs.colorSource, Prefs.customHue, config) { Palette.current(context) }
+    return remember(Prefs.colorSource, Prefs.customHue, Prefs.vivid, config) { Palette.current(context) }
 }
 
 /** Runs one preset. [startAt] skips the opening, so thumbnails appear fully formed. */
 @Composable
-fun PresetCanvas(preset: Preset, level: Float, modifier: Modifier = Modifier, startAt: Float = 0f, halfRate: Boolean = Prefs.limitFps) {
+fun PresetCanvas(
+    preset: Preset, level: Float, modifier: Modifier = Modifier,
+    startAt: Float = 0f, halfRate: Boolean = Prefs.limitFps, detail: Float = 1f, opening: Boolean = false,
+) {
     val palette = rememberPalette()
     val renderer = remember(preset.id) { preset.create() }
     val frame = remember { Frame(palette) }
+    val burst = remember(opening) { if (opening) Opening() else null }
     var elapsed by remember(preset.id) { mutableLongStateOf(0L) }
+    // Drops when this phone can't keep up, which thins out particles instead of stuttering.
+    var quality by remember(preset.id) { mutableFloatStateOf(1f) }
     LaunchedEffect(preset.id, halfRate) {
         var start = 0L
         var drawn = 0L
+        var last = 0L
+        var frames = 0
+        var slow = 0
         while (true) withFrameNanos { now ->
             if (start == 0L) start = now - elapsed
+            if (last != 0L) {
+                frames++
+                if (now - last > 26_000_000) slow++
+            }
+            last = now
+            if (frames == 40) {
+                if (slow > 20 && quality > .4f) quality *= .7f
+                frames = 0
+                slow = 0
+            }
             if (!halfRate || now - drawn > 30_000_000) {
                 drawn = now
                 elapsed = now - start
@@ -99,21 +129,24 @@ fun PresetCanvas(preset: Preset, level: Float, modifier: Modifier = Modifier, st
         }
     }
     val speed = Prefs.speed
-    val density = Prefs.density
+    val density = Prefs.density * detail
+    val shutter = Prefs.motionBlur * .1f
     val scale = Prefs.scale
     val centerY = Prefs.centerY
-    val backdrop = when (Prefs.backdrop) { "black" -> 0f; "glass" -> .25f; else -> 1f }
     Canvas(modifier.fillMaxSize().clipToBounds()) {
         frame.palette = palette
         frame.w = size.width
         frame.h = size.height
         frame.t = startAt + elapsed / 1e9f * speed
         frame.level = level
-        frame.density = density
+        frame.density = density * quality
+        frame.shutter = shutter
         frame.scale = scale
         frame.centerY = centerY
-        frame.backdrop = backdrop
-        drawIntoCanvas { renderer.draw(it.nativeCanvas, frame) }
+        drawIntoCanvas {
+            renderer.draw(it.nativeCanvas, frame)
+            burst?.draw(it.nativeCanvas, frame)
+        }
     }
 }
 
@@ -229,38 +262,106 @@ private class VideoTexture(
 
 /** The animation alone, preset or imported. Falls back to a preset if a file won't play. */
 @Composable
-fun AnimationLayer(ref: String, level: Float, withSound: Boolean = false, startAt: Float = 0f) {
+fun AnimationLayer(ref: String, level: Float, withSound: Boolean = false, startAt: Float = 0f, opening: Boolean = false) {
     var broken by remember(ref) { mutableStateOf(false) }
     val item = MediaLibrary.item(ref)
     val file = MediaLibrary.file(ref)
     val preset = Presets.byRef(ref) ?: if (item == null || file == null || broken) Presets.all.first() else null
-    if (preset != null) PresetCanvas(preset, level, startAt = startAt)
+    if (preset != null) PresetCanvas(preset, level, startAt = startAt, opening = opening)
     else MediaAnimation(file!!, item!!.kind, withSound) { broken = true }
 }
 
-/** The whole charging screen: backdrop, animation and readouts. Always drawn on dark. */
+/** Quick off the mark, then a long settle. */
+private val Settle = CubicBezierEasing(.16f, 1f, .3f, 1f)
+
+/**
+ * The whole charging screen: what's behind it, the animation and the readouts.
+ *
+ * [visible] runs 0 to 1 as the screen opens and back as it closes ([leaving]). [behind] is a blurred
+ * picture of the screen, for phones that can't blur it live.
+ */
 @Composable
-fun ChargeScene(ref: String, battery: BatteryInfo, modifier: Modifier = Modifier, withSound: Boolean = false) {
+fun ChargeScene(
+    ref: String, battery: BatteryInfo, modifier: Modifier = Modifier, withSound: Boolean = false,
+    visible: () -> Float = { 1f }, leaving: Boolean = false, behind: ImageBitmap? = null, blurred: Boolean = true,
+) {
     val dark = MaterialTheme.colorScheme
     val isPreset = Presets.byRef(ref) != null
+    // Without any blur, sharp text behind would fight with the readouts, so darken it more.
+    val dim = if (blurred || Prefs.glassBlur == 0) Prefs.glassDim else maxOf(Prefs.glassDim, .55f)
     val backdrop = when (Prefs.backdrop) {
         "black" -> Brush.verticalGradient(listOf(Color.Black, Color.Black))
-        "glass" -> Brush.verticalGradient(listOf(Color.Black.copy(alpha = Prefs.glassDim), Color.Black.copy(alpha = Prefs.glassDim)))
-        else -> Brush.verticalGradient(listOf(dark.surface, dark.surfaceContainer, dark.surface))
+        "tonal" -> Brush.verticalGradient(listOf(dark.surface, dark.surfaceContainer, dark.surface))
+        // A little darker at the top and bottom, where the clock and the readouts are.
+        else -> Brush.verticalGradient(
+            0f to Color.Black.copy(alpha = (dim * 1.35f).coerceAtMost(1f)), .3f to Color.Black.copy(alpha = dim),
+            .7f to Color.Black.copy(alpha = dim), 1f to Color.Black.copy(alpha = (dim * 1.6f).coerceAtMost(1f)),
+        )
     }
-    BoxWithConstraints(modifier.fillMaxSize().background(backdrop)) {
-        AnimationLayer(ref, battery.level / 100f, withSound)
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, tween(1100, easing = Settle)) }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = visible() }) {
+            if (behind != null) Image(behind, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High)
+            Box(Modifier.fillMaxSize().background(backdrop))
+        }
+        // The animation itself stays solid: it zooms and defocuses out of the way, then goes.
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                val v = visible()
+                alpha = (v * 1.6f).coerceAtMost(1f)
+                if (leaving) {
+                    val gone = 1 - v
+                    scaleX = 1 + .45f * gone * gone
+                    scaleY = scaleX
+                    filmSmear(gone * 22.dp.toPx(), gone * 22.dp.toPx())
+                } else if (!isPreset) {
+                    scaleX = 1.12f - .12f * enter.value
+                    scaleY = scaleX
+                }
+            },
+        ) { AnimationLayer(ref, battery.level / 100f, withSound, opening = isPreset && Prefs.opening) }
+
         val h = maxHeight
         val r = minOf(maxWidth, h * .62f) * .33f * Prefs.scale
-
-        if (Prefs.showClock) Clock(Modifier.align(Alignment.TopCenter).padding(top = h * .09f))
+        // Text slides in from its own edge, blurred by its speed, and leaves the same way.
+        fun slide(from: Float) = Modifier.graphicsLayer {
+            val away = if (leaving) 1 - visible() else 1 - enter.value
+            translationY = from * away * 90.dp.toPx()
+            alpha = (1 - away * 1.3f).coerceIn(0f, 1f)
+            filmSmear(0f, away * 26.dp.toPx())
+        }
+        if (Prefs.showClock) Clock(Modifier.align(Alignment.TopCenter).padding(top = h * .09f).then(slide(-1f)))
         if (Prefs.showPercent) {
             Box(
-                Modifier.fillMaxSize().offset(y = if (isPreset) h * (Prefs.centerY - .5f) else h * .16f),
+                Modifier.fillMaxSize().offset(y = if (isPreset) h * (Prefs.centerY - .5f) else h * .16f).graphicsLayer {
+                    val away = if (leaving) 1 - visible() else 1 - enter.value
+                    val s = if (leaving) 1 + .45f * away * away else 1 - .55f * away
+                    scaleX = s
+                    scaleY = s
+                    alpha = (1 - away * 1.2f).coerceIn(0f, 1f)
+                    filmSmear(if (leaving) away * 18.dp.toPx() else 0f, away * 18.dp.toPx())
+                },
                 contentAlignment = Alignment.Center,
-            ) { Percent(battery.level, r) }
+            ) { Percent((battery.level * enter.value).roundToInt(), r) }
         }
-        Readouts(battery, Modifier.align(Alignment.BottomCenter).padding(bottom = h * .11f, start = 24.dp, end = 24.dp))
+        Readouts(battery, Modifier.align(Alignment.BottomCenter).padding(bottom = h * .11f, start = 24.dp, end = 24.dp).then(slide(1f)))
+    }
+}
+
+/** Stands in for a blurred wallpaper behind previews, in the wallpaper's own colours. */
+@Composable
+fun Modifier.previewBackdrop(): Modifier {
+    val s = MaterialTheme.colorScheme
+    return when (Prefs.backdrop) {
+        "black" -> background(Color.Black)
+        "tonal" -> background(s.surface)
+        else -> background(
+            Brush.linearGradient(
+                0f to lerpColor(s.surface, s.tertiaryContainer, .75f), .5f to lerpColor(s.surface, s.primaryContainer, .35f), 1f to lerpColor(s.surface, s.primaryContainer, .95f),
+            ),
+        )
     }
 }
 

@@ -130,6 +130,21 @@ object Diagnostics {
         val free = StatFs(c.filesDir.path).availableBytes
         if (free < 100L shl 20) add(Check("Storage", "Only ${formatSize(free)} free, importing files may fail", Health.WARN))
 
+        // The see-through background
+        if (Behind.wanted) add(
+            when {
+                Behind.systemBlur(c) -> Check("Background blur", "Android blurs what's behind the animation", Health.OK)
+                Build.VERSION.SDK_INT >= 31 && Settings.Global.getInt(c.contentResolver, "disable_window_blurs", 0) == 1 ->
+                    Check("Background blur", "Window blurs are turned off in Developer options", Health.WARN, "Turn on", rooted) {
+                        if (Root.granted) Root.sh("settings put global disable_window_blurs 0").let { r -> if (r.ok) null else r.out }
+                        else open(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)(it)
+                    }
+                rooted -> Check("Background blur", "Android isn't blurring right now, so a picture of the screen is blurred through root", Health.OK)
+                c.getSystemService(PowerManager::class.java).isPowerSaveMode -> Check("Background blur", "Battery saver has turned blur off, so the background is only darkened", Health.INFO)
+                else -> Check("Background blur", "This phone can't blur windows, so the background is only darkened. With root it can be blurred too.", Health.INFO, "Ask for root") { if (Root.request()) null else "No root access. Allow HyperEffects in your root manager." }
+            },
+        )
+
         // Sound
         val am = c.getSystemService(AudioManager::class.java)
         val stream = SoundPlayer.streamType()

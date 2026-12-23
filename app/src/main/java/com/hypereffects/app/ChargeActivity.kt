@@ -27,14 +27,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.hypereffects.app.core.AppLog
+import com.hypereffects.app.core.Behind
 import com.hypereffects.app.core.ChargeHandler
 import com.hypereffects.app.core.Prefs
 import com.hypereffects.app.core.Root
@@ -42,9 +45,12 @@ import com.hypereffects.app.core.SoundPlayer
 import com.hypereffects.app.core.rememberBattery
 import com.hypereffects.app.ui.ChargeScene
 import com.hypereffects.app.ui.HyperTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** The full-screen charging animation, shown over the lock screen or whatever is open. */
@@ -54,6 +60,7 @@ class ChargeActivity : ComponentActivity() {
     private var closing by mutableStateOf(false)
     private var isTest = false
     private var wasOff = false
+    private var liveBlur = false
 
     private val unplugged = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -106,10 +113,16 @@ class ChargeActivity : ComponentActivity() {
         if (Prefs.lockPortrait) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         val lp = window.attributes
         if (Prefs.overrideBrightness) lp.screenBrightness = Prefs.brightness.coerceIn(.02f, 1f)
-        if (Build.VERSION.SDK_INT >= 31 && Prefs.backdrop == "glass" && Prefs.glassBlur > 0) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            lp.blurBehindRadius = Prefs.glassBlur
-        }
+        liveBlur = Behind.wanted && Behind.systemBlur(this)
+        if (Build.VERSION.SDK_INT >= 31 && liveBlur) lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+        window.attributes = lp
+    }
+
+    private fun blurBehind(radius: Int) {
+        if (Build.VERSION.SDK_INT < 31 || !liveBlur) return
+        val lp = window.attributes
+        if (lp.blurBehindRadius == radius) return
+        lp.blurBehindRadius = radius
         window.attributes = lp
     }
 
@@ -120,9 +133,17 @@ class ChargeActivity : ComponentActivity() {
     @Composable
     private fun Content() {
         val battery by rememberBattery()
-        val alpha = remember { Animatable(0f) }
+        val show = remember { Animatable(0f) }
+        var behind by remember { mutableStateOf<ImageBitmap?>(null) }
+        var ready by remember { mutableStateOf(false) }
+        // The blur deepens as the animation opens. Eight steps look smooth and stay cheap.
+        LaunchedEffect(Unit) { snapshotFlow { (show.value * 8).roundToInt() }.collect { blurBehind(Prefs.glassBlur * it / 8) } }
         LaunchedEffect(Unit) {
-            alpha.animateTo(1f, tween(Prefs.fadeMs))
+            if (Behind.wanted && !liveBlur && Prefs.rootGranted) {
+                behind = withContext(Dispatchers.IO) { Behind.capture(this@ChargeActivity) }?.asImageBitmap()
+            }
+            ready = true
+            show.animateTo(1f, tween(Prefs.fadeMs))
             // Something rendered, so an earlier crash was a one-off.
             if (Prefs.crashCount in 1..2) Prefs.crashCount = 0
             if (isTest || !Prefs.keepUntilUnplug) {
@@ -132,7 +153,7 @@ class ChargeActivity : ComponentActivity() {
         }
         LaunchedEffect(closing) {
             if (closing) {
-                alpha.animateTo(0f, tween(Prefs.fadeMs.coerceAtMost(600)))
+                show.animateTo(0f, tween(Prefs.fadeMs.coerceAtMost(600)))
                 close()
             }
         }
@@ -142,7 +163,7 @@ class ChargeActivity : ComponentActivity() {
         val drift by produceState(0) { while (true) { delay(60_000); value++ } }
         val shift = if (Prefs.keepUntilUnplug && drift > 0) 6 else 0
         Box(
-            Modifier.fillMaxSize().alpha(alpha.value)
+            Modifier.fillMaxSize()
                 .offset((sin(drift * 1.1) * shift).dp, (cos(drift * .7) * shift).dp)
                 .pointerInput(Unit) {
                     detectTapGestures(
@@ -151,7 +172,10 @@ class ChargeActivity : ComponentActivity() {
                     )
                 },
         ) {
-            ChargeScene(animation, if (isTest && !battery.connected) battery.copy(plugged = 1, charging = true) else battery, withSound = Prefs.videoSound)
+            if (ready) ChargeScene(
+                animation, if (isTest && !battery.connected) battery.copy(plugged = 1, charging = true) else battery, withSound = Prefs.videoSound,
+                visible = { show.value }, leaving = closing, behind = behind, blurred = liveBlur || behind != null,
+            )
         }
     }
 

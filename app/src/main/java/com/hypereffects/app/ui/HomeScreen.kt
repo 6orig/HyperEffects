@@ -1,7 +1,17 @@
 package com.hypereffects.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,12 +49,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -102,12 +114,16 @@ fun HomeScreen(open: (Page) -> Unit) {
 private fun ModeCard() {
     val on = Prefs.enabled
     val scheme = MaterialTheme.colorScheme
+    val touch = remember { MutableInteractionSource() }
+    val card by animateColorAsState(if (on) scheme.primaryContainer else scheme.surfaceContainerHigh, spring(stiffness = 250f), label = "card")
+    val disc by animateColorAsState(if (on) scheme.primary else scheme.outline, spring(stiffness = 250f), label = "disc")
+    val kick by animateFloatAsState(if (on) 1f else 0f, spring(.32f, 260f), label = "kick")
     Surface(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).toggleable(on, role = Role.Switch) { Prefs.enabled = it },
-        color = if (on) scheme.primaryContainer else scheme.surfaceContainerHigh,
+        Modifier.appear().pressBounce(touch, .025f).fillMaxWidth().clip(RoundedCornerShape(28.dp)).toggleable(on, touch, LocalIndication.current, role = Role.Switch) { Prefs.enabled = it },
+        color = card,
     ) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = if (on) scheme.primary else scheme.outline) {
+            Surface(Modifier.graphicsLayer { scaleX = .86f + .14f * kick; scaleY = scaleX; rotationZ = (1 - kick) * -28 }, shape = CircleShape, color = disc) {
                 Icon(Icons.Rounded.Bolt, null, Modifier.padding(12.dp).size(26.dp), tint = if (on) scheme.onPrimary else scheme.surface)
             }
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
@@ -124,11 +140,14 @@ private fun Hero(battery: BatteryInfo) {
     val context = LocalContext.current
     val ref = Prefs.animation
     val name = Presets.nameOf(ref)
+    val touch = remember { MutableInteractionSource() }
     HyperTheme(dark = true) {
-        Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surface) {
-            BoxWithConstraints(Modifier.fillMaxWidth().height(330.dp).semantics { contentDescription = "Preview of $name" }) {
+        Surface(Modifier.appear(1), shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surface) {
+            BoxWithConstraints(Modifier.fillMaxWidth().height(330.dp).previewBackdrop().semantics { contentDescription = "Preview of $name" }) {
                 val radius = minOf(maxWidth, maxHeight * .62f) * .33f * Prefs.scale
-                AnimationLayer(ref, battery.level / 100f, startAt = .8f)
+                AnimatedContent(ref, transitionSpec = { fadeIn(tween(320, 60)) togetherWith fadeOut(tween(240)) }, label = "hero") { shown ->
+                    Box(Modifier.fillMaxSize().then(zoomMotion())) { AnimationLayer(shown, battery.level / 100f, startAt = .01f) }
+                }
                 if (Presets.byRef(ref) != null) {
                     Box(Modifier.fillMaxSize().offset(y = maxHeight * (Prefs.centerY - .5f)), contentAlignment = Alignment.Center) {
                         Percent(battery.level, radius)
@@ -139,7 +158,7 @@ private fun Hero(battery: BatteryInfo) {
                         name, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp),
                     )
-                    Button({ ChargeHandler.preview(context) }, contentPadding = PaddingValues(start = 16.dp, end = 22.dp)) {
+                    Button({ ChargeHandler.preview(context) }, Modifier.pressBounce(touch, .08f), interactionSource = touch, contentPadding = PaddingValues(start = 16.dp, end = 22.dp)) {
                         Icon(Icons.Rounded.PlayArrow, null)
                         Text("Try it", Modifier.padding(start = 6.dp))
                     }
@@ -151,7 +170,8 @@ private fun Hero(battery: BatteryInfo) {
 
 @Composable
 private fun Tile(title: String, value: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Surface(modifier.fillMaxHeight().clip(RoundedCornerShape(28.dp)).clickable(role = Role.Button, onClick = onClick), color = color) {
+    val touch = remember { MutableInteractionSource() }
+    Surface(modifier.appear(2).pressBounce(touch).fillMaxHeight().clip(RoundedCornerShape(28.dp)).clickable(touch, LocalIndication.current, role = Role.Button, onClick = onClick), color = color) {
         Column(Modifier.padding(18.dp)) {
             Icon(icon, null)
             Spacer(Modifier.height(22.dp))

@@ -18,7 +18,10 @@ Without LSPosed, a background service detects the charger instead. The phone's o
 
 ## What it does
 
-- **16 animations:** Liquid Glass, Material You, Ripple, Lightning, Aurora, Vortex, Tide, Ring, Warp, Plasma, Rain, Pulse, Orbit, Fireworks, Stream and Minimal. Speed, size, position, density, colour and background can be changed.
+- **36 animations:** Liquid Glass, Material You, Black Hole, Liquid Metal, Ripple Bloom, Lightning, Aurora, Nebula, Inferno, Particle Vortex, Galaxy, Rising Tide, Hyper Ring, Reactor, Comet Ring, Warp Drive, Hyper Tunnel, Plasma Orb, Hologram, Circuit, Hex Shield, DNA, Sound Ring, Neon Waves, Jellyfish, Butterflies, Blossom, Fireflies, Soap Bubbles, Frost, Data Rain, Pulse, Orbit, Fireworks, Power Stream and Minimal.
+- **See-through background:** your screen or wallpaper shows behind the animation, blurred. Android does the blur where the phone supports it, otherwise root does. Without either it's only darkened. Tinted and black backgrounds are also there.
+- **Motion blur** on moving light, on the charging screen's text and on the app's own pages. Each has its own setting.
+- **Look:** speed, particles, size, position, colour, colour strength and background can be changed.
 - **Your own files:** videos, pictures, GIFs, Lottie animations and any sound the phone can play.
 - **Sounds** for plugging in, unplugging and a full battery, with 12 built in.
 - **When it plays:** battery range, quiet hours, calls, silent mode, battery saver and more. Full screen or a small floating pill.

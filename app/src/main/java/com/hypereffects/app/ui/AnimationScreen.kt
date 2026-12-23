@@ -2,9 +2,13 @@ package com.hypereffects.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -127,7 +132,7 @@ fun AnimationScreen(open: (Page) -> Unit) {
         }
         full("options") {
             Group {
-                NavRow("Customise look", "Speed, size, colours, text and background", Icons.Rounded.Tune) { open(Page.LOOK) }
+                NavRow("Customise look", "Motion blur, background, colours, size and text", Icons.Rounded.Tune) { open(Page.LOOK) }
                 SwitchRow("Shuffle", Prefs.shuffleAnimation, if (Prefs.favourites.isEmpty()) "A different preset each time. Mark favourites to limit it." else "Picks from your ${Prefs.favourites.size} favourites") { Prefs.shuffleAnimation = it }
                 SwitchRow("Different one for wireless", Prefs.separateWireless) { Prefs.separateWireless = it; forWireless = it }
                 if (Prefs.separateWireless) ChoiceRow("Choosing for", listOf("wired" to "Cable", "wireless" to "Wireless"), if (forWireless) "wireless" else "wired") { forWireless = it == "wireless" }
@@ -153,27 +158,34 @@ private fun AnimationCard(ref: String, name: String, detail: String, selected: B
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(26.dp)
     val preview = { ChargeHandler.preview(context, ref, withSound = false) }
+    val touch = remember { MutableInteractionSource() }
+    // The frame grows around the picture as it's chosen.
+    val on by animateFloatAsState(if (selected) 1f else 0f, spring(.6f, 380f), label = "selected")
+    val frame = 6.dp * on.coerceAtLeast(0f)
     Column(
-        Modifier.clip(shape)
-            .combinedClickable(role = Role.RadioButton, onLongClickLabel = "Preview", onLongClick = preview) { onChoose(ref) }
+        Modifier.appear().pressBounce(touch).clip(shape)
+            .combinedClickable(touch, LocalIndication.current, role = Role.RadioButton, onLongClickLabel = "Preview", onLongClick = preview) { onChoose(ref) }
             .semantics { this.selected = selected; contentDescription = "$name. $detail" },
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(.82f)
-                .then(if (selected) Modifier.border(3.dp, scheme.primary, shape).padding(6.dp) else Modifier),
+                .then(if (on > .02f) Modifier.border(3.dp * on.coerceIn(0f, 1f), scheme.primary, shape).padding(frame) else Modifier),
         ) {
             HyperTheme(dark = true) {
-                Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(if (selected) 20.dp else 26.dp), color = MaterialTheme.colorScheme.surface) {
+                Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(26.dp - frame), color = MaterialTheme.colorScheme.surface) {
+                    Box(Modifier.fillMaxSize().previewBackdrop())
                     val preset = Presets.byRef(ref)
                     // Half frame rate keeps a grid of live thumbnails cheap.
-                    if (preset != null) PresetCanvas(preset, .72f, startAt = 1.4f, halfRate = true) else AnimationLayer(ref, .72f)
+                    if (preset != null) PresetCanvas(preset, .72f, startAt = 1.4f, halfRate = true, detail = .6f) else AnimationLayer(ref, .72f)
                 }
             }
-            if (selected) Surface(Modifier.align(Alignment.TopStart).padding(10.dp), shape = CircleShape, color = scheme.primary) {
-                Icon(Icons.Rounded.Check, null, Modifier.padding(5.dp).size(18.dp), tint = scheme.onPrimary)
-            }
+            if (on > .02f) Surface(
+                Modifier.align(Alignment.TopStart).padding(10.dp).graphicsLayer { scaleX = on; scaleY = on; rotationZ = (1 - on) * -90 },
+                shape = CircleShape, color = scheme.primary,
+            ) { Icon(Icons.Rounded.Check, null, Modifier.padding(5.dp).size(18.dp), tint = scheme.onPrimary) }
             val fav = ref in Prefs.favourites
-            IconButton({ Prefs.favourites = if (fav) Prefs.favourites - ref else Prefs.favourites + ref }, Modifier.align(Alignment.TopEnd)) {
+            val beat by animateFloatAsState(if (fav) 1.15f else 1f, spring(.3f, 500f), label = "favourite")
+            IconButton({ Prefs.favourites = if (fav) Prefs.favourites - ref else Prefs.favourites + ref }, Modifier.align(Alignment.TopEnd).graphicsLayer { scaleX = beat; scaleY = beat }) {
                 Icon(if (fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (fav) "Remove $name from favourites" else "Add $name to favourites", tint = Color.White.copy(alpha = if (fav) 1f else .7f))
             }
             Row(Modifier.align(Alignment.BottomEnd)) {
@@ -228,12 +240,24 @@ fun LookScreen(back: () -> Unit) {
                 SliderRow("Particles", Prefs.density, .3f..2.5f, ::percent) { Prefs.density = it }
                 IntSliderRow("Show for", Prefs.durationSec, 2..60, label = { "$it s" }) { Prefs.durationSec = it }
                 SwitchRow("Keep showing until unplugged", Prefs.keepUntilUnplug, "The screen stays on") { Prefs.keepUntilUnplug = it }
+                SliderRow("Motion blur", Prefs.motionBlur, 0f..1f, { if (it < .01f) "Off" else percent(it) }, "How far moving light smears") { Prefs.motionBlur = it }
+                SwitchRow("Plug-in burst", Prefs.opening, "Light shoots up from the charging port at the start") { Prefs.opening = it }
                 IntSliderRow("Fade in and out", Prefs.fadeMs, 0..1500, 50, { "$it ms" }) { Prefs.fadeMs = it }
                 SwitchRow("Save power", Prefs.limitFps, "Draws at about 30 frames per second") { Prefs.limitFps = it }
             }
         }
         item {
+            Group("Background") {
+                ChoiceRow("What's behind the animation", listOf("glass" to "See-through", "tonal" to "Tinted", "black" to "Black"), Prefs.backdrop, "The animation itself always stays solid") { Prefs.backdrop = it }
+                if (Prefs.backdrop == "glass") {
+                    IntSliderRow("Blur", Prefs.glassBlur, 0..200, 5, { if (it == 0) "Off" else "$it px" }, "Uses Android's own blur, or root where the phone has none") { Prefs.glassBlur = it }
+                    SliderRow("Darken", Prefs.glassDim, 0f..0.95f, ::percent) { Prefs.glassDim = it }
+                }
+            }
+        }
+        item {
             Group("Colour") {
+                SliderRow("Strength", Prefs.vivid, 0f..1f, ::percent, "From soft Material You tones to vivid light") { Prefs.vivid = it }
                 ChoiceRow("Colours from", listOf("dynamic" to "Wallpaper", "icon" to "App icon", "custom" to "My colour"), Prefs.colorSource, "Used by the app and the presets") { Prefs.colorSource = it }
                 if (Prefs.colorSource == "custom") SliderRow("Hue", Prefs.customHue, 0f..360f, { "${it.toInt()}°" }) { Prefs.customHue = it }
             }
@@ -242,11 +266,6 @@ fun LookScreen(back: () -> Unit) {
             Group("Layout") {
                 SliderRow("Size", Prefs.scale, .6f..1.6f, ::percent) { Prefs.scale = it }
                 SliderRow("Distance from the top", Prefs.centerY, .3f..0.7f, ::percent) { Prefs.centerY = it }
-                ChoiceRow("Background", listOf("tonal" to "Tinted", "black" to "Black", "glass" to "See-through"), Prefs.backdrop) { Prefs.backdrop = it }
-                if (Prefs.backdrop == "glass") {
-                    SliderRow("Darken what's behind", Prefs.glassDim, 0f..0.95f, ::percent) { Prefs.glassDim = it }
-                    IntSliderRow("Blur what's behind", Prefs.glassBlur, 0..150, 5, { "$it px" }, "Needs Android 12 and window blur support") { Prefs.glassBlur = it }
-                }
             }
         }
         item {

@@ -1,5 +1,6 @@
 package com.hypereffects.app
 
+import com.hypereffects.app.core.Behind
 import com.hypereffects.app.core.BatteryInfo
 import com.hypereffects.app.core.MediaKind
 import com.hypereffects.app.core.MediaLibrary
@@ -9,6 +10,7 @@ import com.hypereffects.app.core.Situation
 import com.hypereffects.app.core.Synth
 import com.hypereffects.app.core.Visual
 import com.hypereffects.app.render.Presets
+import com.hypereffects.app.render.vivid
 import com.hypereffects.app.xposed.StockSoundFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -151,8 +153,39 @@ class LogicTest {
         assertEquals(MediaKind.LOTTIE, MediaLibrary.kindOf("lottie", "application/octet-stream"))
     }
 
-    @Test fun `there are at least ten presets with unique ids`() {
-        assertTrue(Presets.all.size >= 10)
+    @Test fun `a screen picture is read, shrunk and blurred`() {
+        // 32 by 16, left half red and right half blue, with the 16-byte header Android writes
+        val raw = java.nio.ByteBuffer.allocate(16 + 32 * 16 * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        raw.putInt(32).putInt(16).putInt(1).putInt(0)
+        repeat(16) { repeat(32) { x -> raw.putInt(if (x < 16) 0xFF0000FF.toInt() else 0xFFFF0000.toInt()) } }
+        val p = Behind.shrink(raw, 2)!!
+        assertEquals(16, p.w)
+        assertEquals(8, p.h)
+        assertEquals(0xFFFF0000.toInt(), p.pixels[0])
+        assertEquals(0xFF0000FF.toInt(), p.pixels[15])
+        Behind.blur(p, 2)
+        val middle = p.pixels[8]
+        assertTrue((middle shr 16 and 255) in 40..215 && (middle and 255) in 40..215)
+        assertEquals(null, Behind.shrink(java.nio.ByteBuffer.allocate(40), 8))
+    }
+
+    @Test fun `the background is see-through and blurred unless changed`() {
+        assertEquals("glass", Prefs.backdrop)
+        assertTrue(Behind.wanted)
+        assertTrue(Prefs.glassDim < .5f)
+    }
+
+    @Test fun `vivid colours keep their hue and stay in range`() {
+        val c = 0xFFAAC7FF.toInt()
+        assertEquals(c, c.vivid(0f))
+        val v = c.vivid(1f)
+        assertEquals(255, v and 255)
+        assertTrue((v shr 16 and 255) < (c shr 16 and 255))
+        assertEquals(0xFF808080.toInt(), 0xFF808080.toInt().vivid(1f))
+    }
+
+    @Test fun `there are thirty-six presets with unique ids`() {
+        assertEquals(36, Presets.all.size)
         assertEquals(Presets.all.size, Presets.all.map { it.id }.toSet().size)
     }
 

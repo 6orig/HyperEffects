@@ -5,13 +5,19 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -40,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,9 +57,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -91,6 +105,14 @@ fun AppRoot(request: MutableState<Page?>, previewRequest: MutableState<Boolean>)
     var trail by rememberSaveable { mutableStateOf(Page.HOME.name) }
     val pages = trail.split(',').map(Page::valueOf)
     val page = pages.last()
+
+    // Pages sit left to right in bar order, with deeper pages further right, and slide accordingly.
+    val rank = pages.size * 100 + page.ordinal
+    val travel = remember { intArrayOf(rank, 1) }
+    if (travel[0] != rank) {
+        travel[1] = if (rank > travel[0]) 1 else -1
+        travel[0] = rank
+    }
 
     val open: (Page) -> Unit = { p -> trail = if (p.isTab) p.name else "$trail,${p.name}" }
     val back: () -> Unit = { trail = if (',' in trail) trail.substringBeforeLast(',') else Page.HOME.name }
@@ -133,8 +155,8 @@ fun AppRoot(request: MutableState<Page?>, previewRequest: MutableState<Boolean>)
     CompositionLocalProvider(LocalToast provides toast) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Box(Modifier.fillMaxSize()) {
-                AnimatedContent(page, transitionSpec = { fadeIn() + scaleIn(initialScale = .97f) togetherWith fadeOut() }, label = "page") { p ->
-                    saver.SaveableStateProvider(p.name) {
+                AnimatedContent(page, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) using null }, label = "page") { p ->
+                    Box(Modifier.fillMaxSize().then(pageMotion { travel[1] })) { saver.SaveableStateProvider(p.name) {
                         when (p) {
                             Page.HOME -> HomeScreen(open)
                             Page.ANIMATION -> AnimationScreen(open)
@@ -147,7 +169,7 @@ fun AppRoot(request: MutableState<Page?>, previewRequest: MutableState<Boolean>)
                             Page.STOCK -> StockSoundsScreen(back)
                             Page.FINDER -> HookFinderScreen(back)
                         }
-                    }
+                    } }
                 }
                 val surface = MaterialTheme.colorScheme.surface
                 Box(
@@ -161,26 +183,69 @@ fun AppRoot(request: MutableState<Page?>, previewRequest: MutableState<Boolean>)
     }
 }
 
+/** The highlight is one piece that slides between tabs, its front edge ahead of its back edge. */
 @Composable
 private fun FloatingBar(current: Page, onSelect: (Page) -> Unit, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
+    val tabs = Page.entries.filter { it.isTab }
+    val spots = remember { mutableStateMapOf<Page, Pair<Float, Float>>() }
+    val at = spots[current] ?: (0f to 0f)
+    val order = tabs.indexOf(current)
+    val move = remember { intArrayOf(order, 1) }
+    if (move[0] != order) {
+        move[1] = if (order > move[0]) 1 else -1
+        move[0] = order
+    }
+    val placed = spots.size == tabs.size
+    val quick = spring<Float>(.78f, 900f)
+    val slow = spring<Float>(.82f, 320f)
+    val left by animateFloatAsState(at.first, if (!placed) snap() else if (move[1] > 0) slow else quick, label = "left")
+    val right by animateFloatAsState(at.second, if (!placed) snap() else if (move[1] > 0) quick else slow, label = "right")
     Surface(
         modifier.navigationBarsPadding().padding(bottom = 14.dp),
         shape = CircleShape, color = scheme.surfaceContainerHighest, shadowElevation = 6.dp,
     ) {
-        Row(Modifier.padding(6.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            for (p in Page.entries.filter { it.isTab }) {
+        Row(
+            Modifier.padding(6.dp).drawBehind {
+                val w = (right - left).coerceAtLeast(0f)
+                // Stretching thins it, like a drop being pulled along.
+                val stretch = ((w - (at.second - at.first)) / size.width).coerceIn(0f, .5f)
+                val tall = size.height * (1 - stretch * .55f)
+                drawRoundRect(scheme.primary, Offset(left, (size.height - tall) / 2), Size(w, tall), CornerRadius(tall / 2))
+            }.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            for (p in tabs) {
                 val on = p == current
-                val bg by animateColorAsState(if (on) scheme.primary else Color.Transparent, label = "bg")
+                val touch = remember { MutableInteractionSource() }
                 val fg by animateColorAsState(if (on) scheme.onPrimary else scheme.onSurfaceVariant, label = "fg")
+                val hop = remember { Animatable(0f) }
+                LaunchedEffect(on) {
+                    if (on) {
+                        hop.animateTo(1f, tween(110))
+                        hop.animateTo(0f, spring(.35f, 420f))
+                    }
+                }
                 Row(
-                    Modifier.height(52.dp).clip(CircleShape).background(bg)
-                        .selectable(on, role = Role.Tab) { onSelect(p) }
+                    Modifier.onPlaced { val x = it.positionInParent().x; spots[p] = x to x + it.size.width }
+                        .height(52.dp).clip(CircleShape)
+                        .selectable(on, touch, LocalIndication.current, role = Role.Tab) { onSelect(p) }
+                        .pressBounce(touch, .12f)
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(p.icon!!, p.label.takeIf { !on }, tint = fg)
-                    AnimatedVisibility(on, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                    Icon(
+                        p.icon!!, p.label.takeIf { !on }, tint = fg,
+                        modifier = Modifier.graphicsLayer {
+                            val k = hop.value
+                            translationY = -5.dp.toPx() * k
+                            scaleX = 1 + .16f * k
+                            scaleY = scaleX
+                            rotationZ = -10 * k * move[1]
+                            smear(0f, 5.dp.toPx() * k * (1 - k))
+                        },
+                    )
+                    AnimatedVisibility(on, enter = fadeIn(tween(220, 60)) + expandHorizontally(spring(.8f, 420f)), exit = fadeOut(tween(90)) + shrinkHorizontally(spring(1f, 700f))) {
                         Text(p.label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
                     }
                 }

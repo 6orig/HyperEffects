@@ -147,14 +147,38 @@ shot("05-fix")
 token = re.search(r'name="token">([^<]+)<', sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml"))
 token = token.group(1) if token else ""
 check("private token exists", token)
-presets = "liquid_glass material_you ripple lightning aurora vortex tide ring warp plasma rain pulse orbit fireworks stream minimal".split()
+presets = re.findall(r'Preset\("([a-z_]+)"', open("app/src/main/java/com/hypereffects/app/render/Presets.kt").read())
+
+
+def brightness(name):
+    """Mean brightness, 0 to 1, of the strip above the clock, where presets draw next to nothing."""
+    p = subprocess.run(["convert", f"{OUT}/{name}.png", "-crop", "100%x5%+0+30", "+repage", "-colorspace", "gray", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
+    return float(p.stdout or 0)
+
+
+def detail(name):
+    """How much sharp detail there is in the lower half, where the app's rows show through."""
+    p = subprocess.run(["convert", f"{OUT}/{name}.png", "-crop", "100%x18%+0+700", "+repage", "-colorspace", "gray", "-statistic", "StandardDeviation", "3x3", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
+    return float(p.stdout or 0)
+
+
+def run_preset(p, name, wait=3.2):
+    sh(f"am start -n {PKG}/.ChargeActivity --es token {token} --es animation preset:{p} --ez test true")
+    time.sleep(wait)
+    shot(name)
+    sh("input keyevent BACK")
+    time.sleep(1)
+
+
 if not LSPOSED:
+    check("there are 36 presets", len(presets) == 36, len(presets))
+    print("surface blur:", sh("getprop ro.surface_flinger.supports_background_blur"), sh("dumpsys window | grep -i blur"), flush=True)
+    # The app is light and the animation dark, so a bright strip means the app shows through.
+    run_preset("minimal", "see-through")
+    seen = brightness("see-through")
+    check("the screen behind shows through", seen > .35, f"brightness {seen:.2f}")
     for p in presets:
-        sh(f"am start -n {PKG}/.ChargeActivity --es token {token} --es animation preset:{p} --ez test true")
-        time.sleep(3.2)
-        shot(f"preset-{p}")
-        sh("input keyevent BACK")
-        time.sleep(1)
+        run_preset(p, f"preset-{p}")
     check("every preset ran", "render" not in [l.split("\t")[2] for l in log().splitlines() if l.count("\t") > 2], "")
     sh(f"am start -n {PKG}/.ChargeActivity --es token wrong --es animation preset:ripple")
     time.sleep(1.5)
@@ -294,6 +318,13 @@ if LSPOSED:
     time.sleep(5)
     check("root is granted through Magisk", "Root access granted" in log(), "\n".join(l for l in log().splitlines() if "root" in l))
     shot("11-root")
+    # With root the background is blurred even though this emulator can't blur windows itself.
+    page("SOUND")
+    shot("sharp")
+    run_preset("minimal", "root-blur", 4.5)
+    run_preset("liquid_metal", "root-blur-metal", 4.5)
+    sharp, soft = detail("sharp"), detail("root-blur")
+    check("the screen behind shows through, blurred by root", brightness("root-blur") > .35 and soft < sharp * .5, f"brightness {brightness('root-blur'):.2f}, detail {sharp:.4f} to {soft:.4f}")
     tap("Settings")
     tap("Hook finder", scroll=8)
     time.sleep(20)
