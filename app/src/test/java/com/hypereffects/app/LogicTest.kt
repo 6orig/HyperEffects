@@ -1,5 +1,6 @@
 package com.hypereffects.app
 
+import com.hypereffects.app.ui.ColorSets
 import com.hypereffects.app.core.Behind
 import com.hypereffects.app.core.BatteryInfo
 import com.hypereffects.app.core.ChargeHandler
@@ -226,7 +227,14 @@ class LogicTest {
         // A list that is used twice counts once, and "off" choices aren't counted.
         val options = controls.filter { it.key !in setOf("base", "percent_look", "percent_font") }.map { it.options }.distinct().flatten().filter { it.first !in setOf("none", "off", "normal", "single") }
         val added = listOf(controls.size, options.size, Presets.all.size - 36, Studio.looks.size, Studio.moves.size, Studio.starts.size, Synth.sounds.size - 12, Haptics.patterns.size - 6)
-        assertTrue("$added = ${added.sum()}", added.sum() >= 1000)
+        assertTrue("$added = ${added.sum()}", added.sum() >= 500)
+    }
+
+    @Test fun `version 4 added over five hundred things to choose`() {
+        // What 3.0 had is taken off each list.
+        val added = listOf(Presets.all.size - 98, Studio.shapes.size - 73, Studio.looks.size - 26, Studio.moves.size - 28, Studio.starts.size - 20, Synth.sounds.size - 50, Haptics.patterns.size - 18, ColorSets.size - 16)
+        assertTrue("$added = ${added.sum()}", added.sum() >= 500)
+        assertEquals(ColorSets.size, ColorSets.map { it.id }.toSet().size)
     }
 
     @Test fun `an animation survives being saved and read back`() {

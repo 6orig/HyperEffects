@@ -437,7 +437,7 @@ if not LSPOSED:
 
     # The 1, 2, 3 buttons on a card change the design of the preset in use
     sh(f"am force-stop {PKG}")
-    sh(f"sed -i -E 's|(name=\\"animation\\">)[^<]*|\\1preset:liquid_glass|' /data/data/{PKG}/shared_prefs/settings.xml")
+    sh(f'''sed -i 's|name="animation">[^<]*|name="animation">preset:liquid_glass|' /data/data/{PKG}/shared_prefs/settings.xml''')
     page("ANIMATION")
     wait_find("Use my own video or animation")
     tap("Design 2 of Liquid Glass, Glass Battery", scroll=8)
