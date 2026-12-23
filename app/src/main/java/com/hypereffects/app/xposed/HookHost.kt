@@ -16,24 +16,29 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Settings as seen from a hooked process. Reloads whenever the app rewrites the file. */
+/**
+ * Settings as seen from a hooked process. The app hands them over whenever this process checks in;
+ * until then LSPosed's shared preferences file is tried, which not every setup makes readable.
+ */
 class HookConfig {
-    private val sp = XSharedPreferences(BuildConfig.APPLICATION_ID, "hook_config")
+    @Volatile var fromApp: Bundle? = null
+    private val file by lazy { XSharedPreferences(BuildConfig.APPLICATION_ID, "hook_config") }
 
-    @Synchronized
-    private fun fresh(): XSharedPreferences {
-        if (sp.hasFileChanged()) sp.reload()
-        return sp
-    }
+    private fun file(): XSharedPreferences = synchronized(this) { file.apply { if (hasFileChanged()) reload() } }
 
-    val readable get() = fresh().contains("token")
-    val enabled get() = fresh().getBoolean("enabled", false)
-    val muteSound get() = fresh().getBoolean("mute_sound", false)
-    val muteVibration get() = fresh().getBoolean("mute_vibration", false)
-    val hideAnimation get() = fresh().getBoolean("hide_animation", false)
-    val blocked: Set<String> get() = fresh().getStringSet("blocked", emptySet()) ?: emptySet()
+    private fun flag(key: String) = fromApp?.getBoolean(key) ?: file().getBoolean(key, false)
+
+    val readable get() = fromApp != null || file().contains("token")
+    val enabled get() = flag("enabled")
+    val muteSound get() = flag("mute_sound")
+    val muteVibration get() = flag("mute_vibration")
+    val hideAnimation get() = flag("hide_animation")
+    val blocked: Set<String>
+        get() = fromApp?.let { it.getStringArrayList("blocked").orEmpty().toSet() }
+            ?: file().getStringSet("blocked", emptySet()) ?: emptySet()
     val keywords: List<String>
-        get() = fresh().getString("keywords", "").orEmpty().split(',', '\n').map { it.trim().lowercase() }.filter { it.length >= 3 }
+        get() = (fromApp?.getString("keywords") ?: file().getString("keywords", "")).orEmpty()
+            .split(',', '\n').map { it.trim().lowercase() }.filter { it.length >= 3 }
 }
 
 /** Helpers shared by both hooked processes: safe hooking, reporting and the link back to the app. */
@@ -78,7 +83,11 @@ class HookHost(val process: String) {
         }
     }
 
-    fun report() = call(
+    /** Runs on the worker thread each time the app sends settings. */
+    @Volatile var onConfig: () -> Unit = {}
+
+    /** Checks in with the app: says what is hooked and gets the current settings back. */
+    fun report(): Unit = call(
         "report", process,
         Bundle().apply {
             putInt("version", BuildConfig.VERSION_CODE)
@@ -87,7 +96,13 @@ class HookHost(val process: String) {
             putInt("muted", muted.get())
             putBoolean("config", runCatching { config.readable }.getOrDefault(false))
         },
-    )
+    ) { reply ->
+        val fresh = reply?.getBundle("config") ?: return@call
+        val first = config.fromApp == null
+        config.fromApp = fresh
+        onConfig()
+        if (first) report()
+    }
 
     fun find(loader: ClassLoader, name: String): Class<*>? = try {
         Class.forName(name, false, loader)

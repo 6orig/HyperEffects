@@ -76,7 +76,7 @@ object Diagnostics {
         })
         add(hookCheck(server, Engine.SERVER, "Mutes the stock charging sound", rooted, "Reboot") { Root.sh("svc power reboot || reboot"); null })
         if ((ui != null || server != null) && listOfNotNull(ui, server).any { !it.configReadable }) add(
-            Check("Settings reach the hooks", "The hooks can't read your settings, so they stay idle. Open the app once after turning the module on, then reboot.", Health.FAIL, "Rewrite settings", true) { Prefs.syncHooks(); "Settings written. Reboot if this comes back." },
+            Check("Settings reach the hooks", "The hooks haven't received your settings, so they stay idle", Health.FAIL, "Send again", true) { Prefs.syncHooks(); Engine.ping(it); "Settings sent. Reboot if this comes back." },
         )
         (ui?.failures.orEmpty() + server?.failures.orEmpty()).takeIf { it.isNotEmpty() }?.let { add(Check("Hook details", it.joinToString("\n"), Health.INFO)) }
         if (Engine.wantsService(c)) add(

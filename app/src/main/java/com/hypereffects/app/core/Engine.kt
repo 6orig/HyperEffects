@@ -52,6 +52,17 @@ object Engine {
     val scan = mutableStateOf<List<String>?>(null)
     val serviceRunning = mutableStateOf(false)
 
+    private val announced = mutableSetOf<String>()
+    private var sentConfig = ""
+
+    /** True when the hooks need to hear about new settings. */
+    @Synchronized
+    fun hookConfigChanged(b: Bundle): Boolean {
+        @Suppress("DEPRECATION")
+        val text = b.keySet().sorted().joinToString { "$it=${b.get(it)}" }
+        return (text != sentConfig).also { sentConfig = text }
+    }
+
     fun bootCount(context: Context): Int = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
     fun systemUiAlive(context: Context) = Prefs.systemUiBoot == bootCount(context)
@@ -64,10 +75,10 @@ object Engine {
     }
 
     fun onReport(context: Context, r: HookReport) {
-        val old = reports.put(r.process, r)
+        reports[r.process] = r
         val boot = bootCount(context)
         if (r.process == SYSTEM_UI) Prefs.systemUiBoot = boot else Prefs.serverBoot = boot
-        if (old == null) {
+        if (synchronized(announced) { announced.add(r.process) }) {
             AppLog.i("hook", "${label(r.process)} connected, ${r.hooks.size} hooks active")
             r.failures.forEach { AppLog.w("hook", "${label(r.process)}: $it") }
         }
@@ -169,7 +180,7 @@ class BridgeProvider : ContentProvider() {
                     }
                 }
                 "battery" -> ChargeHandler.onBattery(ctx, "LSPosed")
-                "report" -> extras?.run {
+                "report" -> if (extras != null) with(extras) {
                     Engine.onReport(
                         ctx,
                         HookReport(
@@ -181,6 +192,7 @@ class BridgeProvider : ContentProvider() {
                             configReadable = getBoolean("config"),
                         ),
                     )
+                    return Bundle().apply { putBundle("config", Prefs.hookConfig()) }
                 }
                 "log" -> AppLog.i(arg ?: "hook", extras?.getString("text").orEmpty())
                 "scan" -> Engine.scan.value = extras?.getStringArrayList("found").orEmpty()

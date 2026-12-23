@@ -154,7 +154,7 @@ fun HookFinderScreen(back: () -> Unit) {
         Engine.scan.value = null
         if (connected) context.sendBroadcast(Intent(Engine.ACTION_SCAN))
     }
-    PageList("Hook finder", "If the phone's own animation still shows, turn on one of these at a time, restart SystemUI from Fix problems, and test", back) {
+    PageList("Hook finder", "If the phone's own animation still shows, turn on one of these at a time and plug in again", back) {
         if (Prefs.blockedHooks.isNotEmpty()) item {
             Group("Blocked now") { Prefs.blockedHooks.sorted().forEach { HookRow(it) } }
         }

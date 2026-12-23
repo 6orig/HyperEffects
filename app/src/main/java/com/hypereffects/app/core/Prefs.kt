@@ -2,7 +2,9 @@ package com.hypereffects.app.core
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Bundle
 import androidx.compose.runtime.mutableStateOf
 import org.json.JSONArray
 import org.json.JSONObject
@@ -229,6 +231,16 @@ object Prefs {
         get() = enabled && muteStock && (soundConnect != "stock" || shuffleSound)
 
     /** Copies what the hooks need into the file LSPosed lets them read. */
+    /** What the hooks need, sent to them each time they check in. */
+    fun hookConfig() = Bundle().apply {
+        putBoolean("enabled", enabled && engine != "service")
+        putBoolean("mute_sound", shouldMuteStock)
+        putBoolean("mute_vibration", enabled && muteStockVibration)
+        putBoolean("hide_animation", enabled && animationsEnabled && hideStockAnimation)
+        putString("keywords", extraKeywords)
+        putStringArrayList("blocked", ArrayList(if (enabled) blockedHooks.sorted() else emptyList()))
+    }
+
     @SuppressLint("WorldReadableFiles")
     @Suppress("DEPRECATION")
     fun syncHooks() {
@@ -240,6 +252,7 @@ object Prefs {
             hookConfigShared.value = false
             app.getSharedPreferences(HOOK_FILE, Context.MODE_PRIVATE)
         }
+        if (Engine.hookConfigChanged(hookConfig())) app.sendBroadcast(Intent(Engine.ACTION_PING).addFlags(Intent.FLAG_RECEIVER_FOREGROUND))
         shared.edit()
             .putBoolean("enabled", enabled && engine != "service")
             .putBoolean("mute_sound", shouldMuteStock)

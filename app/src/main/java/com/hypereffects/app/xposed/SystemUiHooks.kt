@@ -69,9 +69,13 @@ object SystemUiHooks {
         XposedBridge.log("HyperEffects: SystemUI ready, hooks ${host.hooks}, problems ${host.failures}")
     }
 
+    private val userBlocks = HashSet<String>()
+
     /** Methods the user picked in the hook finder, for skins this module doesn't know. */
+    @Synchronized
     private fun installUserBlocks(host: HookHost, loader: ClassLoader) {
         for (entry in host.config.blocked) {
+            if (!userBlocks.add(entry)) continue
             val (name, method) = entry.split('#').takeIf { it.size == 2 } ?: continue
             val cls = host.find(loader, name)
             val n = cls?.let {
@@ -87,11 +91,13 @@ object SystemUiHooks {
 
     private fun connect(host: HookHost, app: Application, loader: ClassLoader) {
         host.context = app
+        host.onConfig = { installUserBlocks(host, loader) }
         var lastKey = ""
         host.register(app, { i ->
             when (i.action) {
                 Intent.ACTION_POWER_CONNECTED, Intent.ACTION_POWER_DISCONNECTED -> {
-                    if (host.config.enabled) onPower(host, app, i.action == Intent.ACTION_POWER_CONNECTED)
+                    // Without settings yet, let the app decide.
+                    if (host.config.enabled || !host.config.readable) onPower(host, app, i.action == Intent.ACTION_POWER_CONNECTED)
                 }
                 Intent.ACTION_BATTERY_CHANGED -> {
                     if (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == 0) return@register
