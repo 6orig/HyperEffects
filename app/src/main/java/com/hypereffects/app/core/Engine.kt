@@ -89,12 +89,13 @@ object Engine {
 
     /** Asks both hooks to check in, and forgets whichever doesn't answer. */
     suspend fun ping(context: Context) = withContext(Dispatchers.Default) {
-        reports.clear()
+        val old = reports.toMap()
         context.sendBroadcast(Intent(ACTION_PING).addFlags(Intent.FLAG_RECEIVER_FOREGROUND))
         for (i in 0 until 20) {
-            if (reports.size == 2) break
+            if (reports.size == 2 && reports.none { (k, r) -> old[k] === r }) break
             delay(100)
         }
+        old.forEach { (k, r) -> if (reports[k] === r) reports.remove(k) }
         if (SYSTEM_UI !in reports) Prefs.systemUiBoot = -1
         if (SERVER !in reports) Prefs.serverBoot = -1
         sync(context)

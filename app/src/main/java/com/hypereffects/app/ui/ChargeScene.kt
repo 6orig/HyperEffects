@@ -407,7 +407,7 @@ private fun Readouts(b: BatteryInfo, modifier: Modifier) {
         if (Prefs.message.isNotBlank()) {
             Text(Prefs.message, style = MaterialTheme.typography.headlineSmall.copy(shadow = legible), color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 420.dp))
         }
-        if (Prefs.showSpeed) Text(b.speedLabel, style = MaterialTheme.typography.titleMedium.copy(shadow = legible), color = MaterialTheme.colorScheme.primary)
+        if (Prefs.showSpeed) Text(b.speedLabel, style = MaterialTheme.typography.titleMedium.copy(shadow = legible), color = lerpColor(MaterialTheme.colorScheme.primary, Color.White, .7f))
         if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium.copy(shadow = legible), color = Color.White.copy(alpha = .85f), textAlign = TextAlign.Center)
     }
 }

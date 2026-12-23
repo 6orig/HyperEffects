@@ -15,6 +15,7 @@ OUT = sys.argv[1]
 LSPOSED = "--lsposed" in sys.argv
 os.makedirs(OUT, exist_ok=True)
 results = []
+opened = False
 
 
 def adb(*args, timeout=60, binary=False):
@@ -29,8 +30,25 @@ def sh(cmd, timeout=60):
     return adb("shell", cmd, timeout=timeout)
 
 
+def host():
+    """What the machine running the emulator says, for when the emulator itself dies."""
+    for cmd in ("free -m", "uptime", "ps aux --sort=-rss | head -5 | cut -c1-200", "sudo dmesg -T | tail -25", "ls -la /tmp/android-* 2>/dev/null | tail"):
+        print("$", cmd, "\n", subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout, flush=True)
+
+
+def finish():
+    with open(f"{OUT}/results.txt", "w") as f:
+        for name, ok, detail in results:
+            f.write(f"{'PASS' if ok else 'FAIL'} {name}{'' if ok else ': ' + detail}\n")
+    sys.exit(0 if all(ok for _, ok, _ in results) else 1)
+
+
 def shot(name):
     data = adb("exec-out", "screencap", "-p", binary=True)
+    if not data and "emulator" not in adb("devices").replace("offline", ""):
+        check("the emulator kept running", False, f"gone at {name}")
+        host()
+        finish()
     with open(f"{OUT}/{name}.png", "wb") as f:
         f.write(data)
 
@@ -135,6 +153,7 @@ check("app opens", PKG in focus(), focus())
 
 for name, action in (("02-animation", "ANIMATION"), ("03-sound", "SOUND")):
     page(action)
+    time.sleep(2.5)
     shot(name)
 tap("Settings")
 time.sleep(1)
@@ -164,7 +183,9 @@ def detail(name):
 
 def run_preset(p, name, wait=3.2):
     sh(f"am start -n {PKG}/.ChargeActivity --es token {token} --es animation preset:{p} --ez test true")
+    global opened
     time.sleep(wait)
+    opened = "ChargeActivity" in focus()
     shot(name)
     sh("input keyevent BACK")
     time.sleep(1)
@@ -175,11 +196,15 @@ if not LSPOSED:
     print("surface blur:", sh("getprop ro.surface_flinger.supports_background_blur"), sh("dumpsys window | grep -i blur"), flush=True)
     # The app is light and the animation dark, so a bright strip means the app shows through.
     run_preset("minimal", "see-through")
-    seen = brightness("see-through")
-    check("the screen behind shows through", seen > .35, f"brightness {seen:.2f}")
+    seen, sharp, soft = brightness("see-through"), detail("05-fix"), detail("see-through")
+    check("the screen behind shows through, blurred by Android", seen > .35 and soft < sharp * .5, f"brightness {seen:.2f}, detail {sharp:.4f} to {soft:.4f}")
+    shown = []
     for p in presets:
         run_preset(p, f"preset-{p}")
-    check("every preset ran", "render" not in [l.split("\t")[2] for l in log().splitlines() if l.count("\t") > 2], "")
+        if opened:
+            shown.append(p)
+    broken = [l for l in log().splitlines() if l.split("\t")[2:3] == ["render"]]
+    check("every preset ran", shown == presets and not broken, f"not shown: {set(presets) - set(shown)} {broken}")
     sh(f"am start -n {PKG}/.ChargeActivity --es token wrong --es animation preset:ripple")
     time.sleep(1.5)
     check("launch without our token is refused", "ChargeActivity" not in focus(), focus())
@@ -318,13 +343,17 @@ if LSPOSED:
     time.sleep(5)
     check("root is granted through Magisk", "Root access granted" in log(), "\n".join(l for l in log().splitlines() if "root" in l))
     shot("11-root")
-    # With root the background is blurred even though this emulator can't blur windows itself.
+    # Like a phone whose Android can't blur windows: root has to do it.
     page("SOUND")
     shot("sharp")
-    run_preset("minimal", "root-blur", 4.5)
-    run_preset("liquid_metal", "root-blur-metal", 4.5)
+    sh("settings put global disable_window_blurs 1")
+    time.sleep(1)
+    run_preset("minimal", "root-blur", 5)
+    run_preset("liquid_metal", "root-blur-metal", 5)
+    off = "mBlurEnabled=false" in sh("dumpsys window | grep mBlurEnabled")
+    sh("settings put global disable_window_blurs 0")
     sharp, soft = detail("sharp"), detail("root-blur")
-    check("the screen behind shows through, blurred by root", brightness("root-blur") > .35 and soft < sharp * .5, f"brightness {brightness('root-blur'):.2f}, detail {sharp:.4f} to {soft:.4f}")
+    check("root blurs the background when Android can't", off and brightness("root-blur") > .35 and soft < sharp * .5, f"Android blur off: {off}, brightness {brightness('root-blur'):.2f}, detail {sharp:.4f} to {soft:.4f}; {[l for l in log().splitlines() if 'blur' in l][-2:]}")
     tap("Settings")
     tap("Hook finder", scroll=8)
     time.sleep(20)
@@ -333,7 +362,7 @@ if LSPOSED:
 sh("cmd battery reset")
 
 crash = adb("logcat", "-d", "-b", "crash")
-check("no crashes", PKG not in crash and "systemui" not in crash, crash[:1500])
+check("no crashes", crash != "TIMEOUT" and "not found" not in crash and PKG not in crash and "systemui" not in crash, crash[:1500])
 with open(f"{OUT}/app-log.txt", "w") as f:
     f.write(log())
 if LSPOSED:
@@ -343,7 +372,4 @@ with open(f"{OUT}/logcat.txt", "w") as f:
     f.write(adb("logcat", "-d", timeout=120)[-1_500_000:])
 with open(f"{OUT}/players.txt", "w") as f:
     f.write(players)
-with open(f"{OUT}/results.txt", "w") as f:
-    for name, ok, detail in results:
-        f.write(f"{'PASS' if ok else 'FAIL'} {name}{'' if ok else ': ' + detail}\n")
-sys.exit(0 if all(ok for _, ok, _ in results) else 1)
+finish()

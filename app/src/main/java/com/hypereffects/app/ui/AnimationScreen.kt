@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
@@ -49,6 +50,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,6 +75,7 @@ import com.hypereffects.app.core.MediaLibrary
 import com.hypereffects.app.core.Prefs
 import com.hypereffects.app.core.formatSize
 import com.hypereffects.app.render.Presets
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -175,8 +178,17 @@ private fun AnimationCard(ref: String, name: String, detail: String, selected: B
                 Surface(Modifier.fillMaxSize(), shape = RoundedCornerShape(26.dp - frame), color = MaterialTheme.colorScheme.surface) {
                     Box(Modifier.fillMaxSize().previewBackdrop())
                     val preset = Presets.byRef(ref)
-                    // Half frame rate keeps a grid of live thumbnails cheap.
-                    if (preset != null) PresetCanvas(preset, .72f, startAt = 1.4f, halfRate = true, detail = .6f) else AnimationLayer(ref, .72f)
+                    // Thumbnails start one after another once the page has slid in, so the slide stays smooth.
+                    var live by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        delay(if (preset != null) 320L + Presets.all.indexOf(preset) % 8 * 70 else 320L)
+                        live = true
+                    }
+                    val seen by animateFloatAsState(if (live) 1f else 0f, tween(260), label = "thumbnail")
+                    if (live) Box(Modifier.graphicsLayer { alpha = seen; scaleX = .9f + .1f * seen; scaleY = scaleX }) {
+                        // Half frame rate keeps a grid of live thumbnails cheap.
+                        if (preset != null) PresetCanvas(preset, .72f, startAt = 1.4f, halfRate = true, detail = .6f) else AnimationLayer(ref, .72f)
+                    }
                 }
             }
             if (on > .02f) Surface(
