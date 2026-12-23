@@ -127,10 +127,11 @@ private fun Hero(battery: BatteryInfo) {
     HyperTheme(dark = true) {
         Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surface) {
             BoxWithConstraints(Modifier.fillMaxWidth().height(330.dp).semantics { contentDescription = "Preview of $name" }) {
+                val radius = minOf(maxWidth, maxHeight * .62f) * .33f * Prefs.scale
                 AnimationLayer(ref, battery.level / 100f, startAt = .8f)
                 if (Presets.byRef(ref) != null) {
                     Box(Modifier.fillMaxSize().offset(y = maxHeight * (Prefs.centerY - .5f)), contentAlignment = Alignment.Center) {
-                        Percent(battery.level, minOf(maxWidth, maxHeight * .62f) * .33f * Prefs.scale)
+                        Percent(battery.level, radius)
                     }
                 }
                 Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

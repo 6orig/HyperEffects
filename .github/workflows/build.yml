@@ -38,12 +38,12 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
           fi
-          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleRelease 2>&1 | tee build.log
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease 2>&1 | tee build.log
 
       - name: Show what went wrong
         if: failure()
         run: |
-          grep -E '^e: |FAILED|error:|Caused by|What went wrong|AssertionError|Exception' -A1 build.log | head -n 60 > problems.txt || true
+          grep -E '^e: |FAILED|error:|What went wrong|AssertionError|ERROR' -A2 build.log | head -n 60 > problems.txt || true
           # One annotation holds several lines, and annotations are readable without downloading the log.
           split -l 12 problems.txt part.
           for f in part.*; do
