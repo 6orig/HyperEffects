@@ -232,7 +232,7 @@ private fun png(p: Project, palette: Palette, time: Float, level: Float): ByteAr
     f.shutter = Prefs.motionBlur * .1f
     f.scale = Prefs.scale
     f.centerY = Prefs.centerY
-    StudioRenderer(p).draw(android.graphics.Canvas(b), f)
+    StudioRenderer(p).render(android.graphics.Canvas(b), f)
     return java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
 }
 
@@ -294,7 +294,7 @@ private fun Stage(e: Editor, palette: Palette, modifier: Modifier) {
                 frame.level = e.level
                 frame.shutter = shutter
                 frame.centerY = centerY
-                drawIntoCanvas { renderer.draw(it.nativeCanvas, frame) }
+                drawIntoCanvas { renderer.render(it.nativeCanvas, frame) }
                 if (e.guides) {
                     val strong = Color.White.copy(alpha = .4f)
                     val faint = Color.White.copy(alpha = .16f)
@@ -309,7 +309,7 @@ private fun Stage(e: Editor, palette: Palette, modifier: Modifier) {
                     drawCircle(strong, frame.r, Offset(frame.cx, frame.cy), style = Stroke(1.dp.toPx()))
                 }
             }
-            SceneNumber(e.project, (e.level * 100).roundToInt())
+            SceneNumber(e.project, (e.level * 100).roundToInt(), 1f)
             if (!e.playing) Icon(Icons.Rounded.Pause, "Paused", Modifier.align(Alignment.TopEnd).padding(14.dp), tint = Color.White.copy(alpha = .7f))
         }
     }

@@ -73,6 +73,7 @@ abstract class Renderer {
         xfermode = ADD
     }
     private val glowPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = ADD }
+    private val maskPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     protected val path = Path()
     protected val rect = RectF()
 
@@ -80,7 +81,31 @@ abstract class Renderer {
     protected var px = 0f
     protected var py = 0f
 
-    abstract fun draw(c: Canvas, f: Frame)
+    /** Draws the animation, filling the frame. */
+    protected abstract fun draw(c: Canvas, f: Frame)
+
+    /** Draws at the size the user chose. Down to 80% only the middle shrinks, so rain or water still reach the edges; below that the whole picture does. */
+    open fun render(c: Canvas, f: Frame) {
+        val size = f.scale
+        val whole = size / .8f
+        if (whole >= 1) return draw(c, f)
+        f.scale = .8f
+        c.save()
+        c.scale(whole, whole, f.cx, f.cy)
+        c.saveLayer(0f, 0f, f.w, f.h, null)
+        draw(c, f)
+        // What used to run off the screen now ends in mid-air, so it fades out instead of being cut.
+        val edge = WHITE.withAlpha(1 - ((1 - whole) / .1f).coerceAtMost(1f))
+        val fade = intArrayOf(edge, WHITE, WHITE, edge)
+        val stops = floatArrayOf(0f, .16f, .84f, 1f)
+        maskPaint.shader = LinearGradient(0f, 0f, f.w, 0f, fade, stops, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, f.w, f.h, maskPaint)
+        maskPaint.shader = LinearGradient(0f, 0f, 0f, f.h, fade, stops, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, f.w, f.h, maskPaint)
+        c.restore()
+        c.restore()
+        f.scale = size
+    }
 
     protected fun count(base: Int, f: Frame) = (base * f.density).toInt().coerceAtLeast(4)
 
@@ -267,6 +292,9 @@ abstract class Renderer {
 
 /** The moment the charger goes in: light shoots up from the port and bursts around the battery. */
 class Opening : Renderer() {
+    /** Always starts at the bottom edge, where the charger is. */
+    override fun render(c: Canvas, f: Frame) = draw(c, f)
+
     override fun draw(c: Canvas, f: Frame) {
         if (f.t > 1.5f) return
         val p = f.palette

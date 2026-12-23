@@ -82,6 +82,18 @@ class StudioRenderer(project: Project) : Renderer() {
     private var al = 1f
     private var draw = 1f
 
+    /** Every part shrinks together around the middle; only the background colour still fills the screen. */
+    override fun render(c: Canvas, f: Frame) {
+        val size = f.scale
+        f.scale = 1f
+        wash(c, f)
+        c.save()
+        c.scale(size, size, f.cx, f.cy)
+        draw(c, f)
+        c.restore()
+        f.scale = size
+    }
+
     override fun draw(c: Canvas, f: Frame) {
         val s = project.scene
         val t = f.t * s.f("speed")
@@ -101,7 +113,7 @@ class StudioRenderer(project: Project) : Renderer() {
             c.save()
             c.translate(-f.cx, -f.cy)
             f.t = t
-            r.draw(c, f)
+            r.render(c, f)
             f.t = now
             c.restore()
         }
@@ -126,7 +138,7 @@ class StudioRenderer(project: Project) : Renderer() {
         return baseDraw
     }
 
-    private fun back(c: Canvas, f: Frame, t: Float) {
+    private fun wash(c: Canvas, f: Frame) {
         val s = project.scene
         val p = f.palette
         val a = s.f("back_a") * f.intro
@@ -137,6 +149,11 @@ class StudioRenderer(project: Project) : Renderer() {
             "own" -> { val k = hsv(s.f("back_hue"), .75f, .55f); c.drawRect(0f, 0f, f.w, f.h, vertical(0f, f.h, k.withAlpha(a), mixColor(k, BLACK, .6f).withAlpha(a))) }
         }
         fill.shader = null
+    }
+
+    private fun back(c: Canvas, f: Frame, t: Float) {
+        val s = project.scene
+        val p = f.palette
         val rays = s.f("rays") * f.intro
         if (rays > 0) for (i in 0 until 14) {
             val b = i * TAU / 14 + t * .12f

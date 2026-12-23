@@ -168,8 +168,8 @@ fun PresetCanvas(
         frame.scale = scale
         frame.centerY = centerY
         drawIntoCanvas {
-            renderer.draw(it.nativeCanvas, frame)
-            burst?.draw(it.nativeCanvas, frame)
+            renderer.render(it.nativeCanvas, frame)
+            burst?.render(it.nativeCanvas, frame)
         }
     }
 }
@@ -364,7 +364,7 @@ fun ChargeScene(
         if (Prefs.showClock && scene?.b("clock") != false) Clock(Modifier.align(Alignment.TopCenter).padding(top = h * .09f).then(slide(-1f)))
         if (Prefs.showPercent && scene?.b("percent") != false) {
             Box(
-                Modifier.fillMaxSize().offset(maxWidth / 2 * (scene?.f("percent_x") ?: 0f), if (isPreset) h * (Prefs.centerY - .5f) + h / 2 * (scene?.f("percent_y") ?: 0f) else h * .16f).graphicsLayer {
+                Modifier.fillMaxSize().offset(maxWidth / 2 * Prefs.scale * (scene?.f("percent_x") ?: 0f), if (isPreset) h * (Prefs.centerY - .5f) + h / 2 * Prefs.scale * (scene?.f("percent_y") ?: 0f) else h * .16f).graphicsLayer {
                     val away = if (leaving) 1 - visible() else 1 - enter.value
                     val s = if (leaving) 1 + .45f * away * away else 1 - .55f * away
                     scaleX = s
@@ -420,13 +420,13 @@ fun Percent(level: Int, radius: Dp, scale: Float = Prefs.textScale, scene: Value
 
 /** [Percent] placed over a preview that fills its parent, the way the charging screen would. */
 @Composable
-fun SceneNumber(project: Project?, level: Int) {
+fun SceneNumber(project: Project?, level: Int, size: Float = Prefs.scale) {
     val scene = project?.scene
     if (!Prefs.showPercent || scene?.b("percent") == false) return
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val r = minOf(maxWidth, maxHeight * .62f) * .33f * Prefs.scale
+        val r = minOf(maxWidth, maxHeight * .62f) * .33f * size
         Box(
-            Modifier.fillMaxSize().offset(maxWidth / 2 * (scene?.f("percent_x") ?: 0f), maxHeight * (Prefs.centerY - .5f) + maxHeight / 2 * (scene?.f("percent_y") ?: 0f)),
+            Modifier.fillMaxSize().offset(maxWidth / 2 * size * (scene?.f("percent_x") ?: 0f), maxHeight * (Prefs.centerY - .5f) + maxHeight / 2 * size * (scene?.f("percent_y") ?: 0f)),
             contentAlignment = Alignment.Center,
         ) { Percent(level, r, scene = scene) }
     }
