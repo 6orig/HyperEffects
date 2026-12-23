@@ -1,5 +1,8 @@
 package com.hypereffects.app.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.key
+import com.hypereffects.app.render.Preset
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -158,9 +161,17 @@ fun AnimationScreen(open: (Page) -> Unit) {
         }
     }
     val q = query.trim()
-    val found = Presets.all.filter {
-        (it.name.contains(q, true) || it.description.contains(q, true)) &&
-            when (filter) { "fav" -> it.ref in Prefs.favourites; "classic" -> it.project == null; "studio" -> it.project != null; else -> true }
+    // One card per preset. Its designs that fit the search are the ones offered first.
+    val topic = Presets.topics.firstOrNull { it.id == filter }
+    val found = Presets.families.mapNotNull { family ->
+        val fits = family.filter {
+            (it.name.contains(q, true) || it.description.contains(q, true)) && when {
+                filter == "fav" -> it.ref in Prefs.favourites
+                topic != null -> Presets.inTopic(it, family[0], topic)
+                else -> true
+            }
+        }
+        if (fits.isEmpty()) null else family to fits[0]
     }
     val made = Projects.list.filter { it.name.contains(q, true) && (filter == "all" || filter == "fav" && Projects.ref(it) in Prefs.favourites) }
 
@@ -172,7 +183,7 @@ fun AnimationScreen(open: (Page) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         fun full(key: String, content: @Composable () -> Unit) = item(key, span = { GridItemSpan(maxLineSpan) }) { content() }
-        full("title") { PageTitle("Animation", "Tap to choose, press play to see it full screen", null) }
+        full("title") { PageTitle("Animation", "Tap to choose. 1, 2 and 3 are different designs.", null) }
         full("import") {
             Button(
                 { picker.launch(arrayOf("video/*", "image/*", "application/json", "application/zip", "application/octet-stream")) },
@@ -193,6 +204,7 @@ fun AnimationScreen(open: (Page) -> Unit) {
                 NavRow("Customise look", "Motion blur, background, colours, size and text", Icons.Rounded.Tune) { open(Page.LOOK) }
                 SizeRow()
                 SwitchRow("Shuffle", Prefs.shuffleAnimation, if (Prefs.favourites.isEmpty()) "A different preset each time. Mark favourites to limit it." else "Picks from your ${Prefs.favourites.size} favourites") { Prefs.shuffleAnimation = it }
+                SwitchRow("Change the design each time", Prefs.shuffleDesigns, "Keeps your preset and takes one of its three designs") { Prefs.shuffleDesigns = it }
                 SwitchRow("Different one for wireless", Prefs.separateWireless) { Prefs.separateWireless = it; slot = if (it) "wireless" else "wired" }
                 SwitchRow("Different one on a low battery", Prefs.animationLow.isNotEmpty()) { Prefs.animationLow = if (it) Prefs.animation else ""; slot = if (it) "low" else "wired" }
                 if (Prefs.animationLow.isNotEmpty()) IntSliderRow("Low means up to", Prefs.lowLevel, 5..50, 5, { "$it%" }) { Prefs.lowLevel = it }
@@ -216,14 +228,23 @@ fun AnimationScreen(open: (Page) -> Unit) {
         full("presets") { Header("Presets") }
         full("find") {
             Column {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search ${Presets.all.size} animations") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = CircleShape)
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search ${Presets.all.size} designs") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true, shape = CircleShape)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((id, name) in listOf("all" to "All", "fav" to "Favourites", "classic" to "Classics", "studio" to "Studio")) FilterChip(filter == id, { filter = id }, { Text(name) }, shape = CircleShape)
+                    for ((id, name) in listOf("all" to "All", "fav" to "Favourites") + Presets.topics.map { it.id to it.name }) FilterChip(filter == id, { filter = id }, { Text(name) }, shape = CircleShape)
                 }
             }
         }
         if (found.isEmpty()) full("none") { Text(if (filter == "fav" && q.isEmpty()) "Tap the heart on an animation to keep it here" else "Nothing matches", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        items(found, key = { it.id }) { p -> AnimationCard(p.ref, p.name, p.description, selected == p.ref, null, ::choose) { edit(Projects.copyOf(p)) } }
+        items(found, key = { it.first[0].id }) { (family, first) ->
+            // The chosen design shows by itself, then the one that was looked at last.
+            var shown by rememberSaveable(first.id, filter, q) { mutableStateOf((family.firstOrNull { it.ref == selected && q.isEmpty() && filter != "fav" } ?: first).id) }
+            val p = family.firstOrNull { it.id == shown } ?: first
+            AnimationCard(p.ref, p.name, p.description, selected == p.ref, null, ::choose, family, {
+                shown = it.id
+                // Looking through the designs of the preset in use changes it straight away.
+                if (family.any { d -> d.ref == selected }) choose(it.ref)
+            }) { edit(Projects.copyOf(p)) }
+        }
     }
 }
 
@@ -232,7 +253,7 @@ private fun Header(text: String) = Text(text, style = MaterialTheme.typography.t
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AnimationCard(ref: String, name: String, detail: String, selected: Boolean, item: MediaItem?, onChoose: (String) -> Unit, onEdit: (() -> Unit)? = null) {
+private fun AnimationCard(ref: String, name: String, detail: String, selected: Boolean, item: MediaItem?, onChoose: (String) -> Unit, designs: List<Preset> = emptyList(), onDesign: (Preset) -> Unit = {}, onEdit: (() -> Unit)? = null) {
     val context = LocalContext.current
     var editing by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
@@ -258,13 +279,13 @@ private fun AnimationCard(ref: String, name: String, detail: String, selected: B
                     // Thumbnails start one after another once the page has slid in, so the slide stays smooth.
                     var live by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
-                        delay(if (preset != null) 320L + (preset.id.hashCode() and 7) * 60 else 320L)
+                        if (!live) delay(if (preset != null) 320L + (preset.id.hashCode() and 7) * 60 else 320L)
                         live = true
                     }
                     val seen by animateFloatAsState(if (live) 1f else 0f, tween(260), label = "thumbnail")
                     if (live) Box(Modifier.graphicsLayer { alpha = seen; scaleX = .9f + .1f * seen; scaleY = scaleX }) {
                         // Half frame rate keeps a grid of live thumbnails cheap.
-                        if (preset != null) PresetCanvas(preset, .72f, startAt = 1.4f, halfRate = true, detail = .6f) else AnimationLayer(ref, .72f)
+                        if (preset != null) key(ref) { PresetCanvas(preset, .72f, startAt = 1.4f, halfRate = true, detail = .6f) } else AnimationLayer(ref, .72f)
                     }
                 }
             }
@@ -281,6 +302,15 @@ private fun AnimationCard(ref: String, name: String, detail: String, selected: B
                 if (onEdit != null) IconButton(onEdit) { Icon(Icons.Rounded.Brush, if (ref.startsWith("preset:")) "Make your own $name" else "Edit $name", tint = Color.White) }
                 if (item != null) IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Edit $name", tint = Color.White) }
                 IconButton(preview) { Icon(Icons.Rounded.PlayArrow, "Preview $name", tint = Color.White) }
+            }
+        }
+        if (designs.size > 1) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            designs.forEachIndexed { i, d ->
+                val here = d.ref == ref
+                Surface(
+                    { onDesign(d) }, Modifier.weight(1f).heightIn(min = 40.dp).semantics { this.selected = here; contentDescription = "Design ${i + 1} of ${designs[0].name}, ${d.name}" },
+                    shape = RoundedCornerShape(if (here) 20.dp else 10.dp), color = if (here) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                ) { Box(contentAlignment = Alignment.Center) { Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = if (here) scheme.onPrimaryContainer else scheme.onSurfaceVariant) } }
             }
         }
         Column(Modifier.padding(8.dp)) {

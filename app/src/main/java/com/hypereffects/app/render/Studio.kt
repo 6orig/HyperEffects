@@ -47,7 +47,7 @@ object Studio {
     val shapes = opts(
         "circle,polygon,star,flower,gear,heart,bolt=Lightning bolt,drop,leaf,moon,cross,arrow,butterfly,infinity,squircle,blob,spiral,line,wave,zigzag,square_wave=Square wave,heartbeat," +
             "half=Half circle,pie,diamond,kite,capsule,egg,rose=Rose curve,astroid,cardioid,spirograph,lissajous,sparkle,burst,cloud,flame,battery,plug,shield,crown,fish,bird,rocket,eye,note=Music note,cat,ghost," +
-            "snowflake,clover,chevron,trapezoid,slant=Slanted box,hourglass,bow=Bow tie,bubble=Speech bubble,pin=Map pin,bean,ray,helix,coil,stairs,saw=Saw blade,propeller,mountain,wing,crystal,tree,house,umbrella,tulip,planet,text=Words",
+            "snowflake,clover,chevron,trapezoid,slant=Slanted box,hourglass,bow=Bow tie,bubble=Speech bubble,pin=Map pin,bean,ray,helix,coil,stairs,saw=Saw blade,propeller,mountain,wing,crystal,tree,house,umbrella,tulip,planet,gem=Gemstone,boat,plane=Paper plane,lantern,balloon,cup,trophy,cactus,bell,flag,bulb=Light bulb,mushroom,key,magnet,candy,text=Words",
     )
     val patterns = opts("single=Just one,ring,double=Two rings,arc=Half ring,row,column,grid,spiral,sunflower,scatter,nested=One inside another,wave,vee=V shape,square,heart,cross")
     val paths = opts("none=Stay still,circle,eight=Figure eight,sway,bounce,float,rise,fall,left=Drift left,right=Drift right,burst=Fly outwards,gather=Fly inwards,swirl=Swirl outwards,pendulum,wander,zigzag,hop,orbit=Orbit in 3D")
@@ -202,6 +202,36 @@ Battery liquid|lv_fill=1;style=both;width=.04;colour=level;glow=.4
 Two tone|colour=c1;grad=line;colour2=c2;glow=.4
 Spotlight|colour=white;grad=round;colour2=c1;alpha=.8;blend=add;glow=1;glow_size=1.4
 Ink|colour=black;glow=0;alpha=.9
+Copper|colour=own;hue=22;sat=.65;bri=.85;grad=line;colour2=own;hue2=30;sat2=.35;shade=.5;shine=.5;glow=.2
+Rose gold|colour=own;hue=350;sat=.35;grad=line;colour2=gold;shade=.4;shine=.5;glow=.2
+Silver leaf|colour=white;dark=.2;grad=line;colour2=white;shade=.3;shine=.4;glow=.1
+Emerald|colour=own;hue=150;sat=.8;bri=.75;shine=.9;shade=.5;glow=.4
+Ruby|colour=own;hue=350;sat=.9;bri=.8;shine=.9;shade=.5;glow=.4
+Sapphire|colour=own;hue=225;sat=.85;bri=.85;shine=.9;shade=.5;glow=.4
+Amethyst|colour=own;hue=280;sat=.6;bri=.9;shine=.9;shade=.4;glow=.4
+Pearl|colour=white;grad=round;colour2=own;hue2=310;sat2=.15;shade=.35;shine=.6;glow=.2
+Honey|colour=gold;alpha=.8;style=both;width=.03;shine=.8;grad=line;colour2=fire;glow=.3
+Mint cream|colour=own;hue=160;sat=.35;shade=.2;shine=.3;glow=.1
+Peach fuzz|colour=own;hue=25;sat=.4;grad=round;colour2=own;hue2=350;sat2=.4;glow=.3
+Bubblegum|colour=own;hue=325;sat=.55;shade=.3;shine=.7;glow=.2
+Ocean depth|colour=own;hue=200;sat=.8;grad=line;colour2=own;hue2=240;bri2=.4;glow=.4
+Sunset blend|colour=own;hue=45;sat=.8;grad=line;colour2=own;hue2=325;glow=.5
+Aurora blend|colour=own;hue=150;sat=.8;grad=line;colour2=own;hue2=280;glow=.6
+Toxic|colour=own;hue=95;sat=.9;glow=1;glow_size=1.1;shade=.3
+Lava crust|colour=black;style=both;width=.05;grad=round;colour2=fire;glow=.8
+Moon dust|colour=white;dark=.35;shade=.7;glow=.2
+Frosted|colour=ice;alpha=.5;shine=.5;style=both;width=.02;glow=.3
+X-ray|style=line;width=.02;colour=ice;blend=add;glow=.8;echo=2;echo_gap=.05
+Blueprint|style=line;width=.012;colour=white;dash=50;gap=.25;glow=0
+Marker pen|style=line;width=.12;colour=c1;alpha=.75;cap=square;glow=0
+Fine pen|style=line;width=.008;colour=white;glow=0
+Double line|style=line;width=.02;colour=c1;echo=1;echo_gap=.08;glow=.2
+Marching dashes|style=line;width=.045;dash=14;gap=.4;colour=c2;cap=flat;glow=.4
+String lights|style=beads;dots=20;dot_size=.07;colour=gold;flicker=.3;flicker_v=2;glow=1
+Dying bulb|colour=gold;flicker=.8;flicker_v=9;glow=1
+Soft shadow|colour=c2;shadow=.7;shadow_y=.14;glow=0
+Colour spin|colour=c1;grad=sweep;colour2=c2;grad_spin=.8;glow=.4
+Disco|colour=c1;cycle=1.5;shine=.8;glow=.7
 """)
 
     /** Ways to move a layer. */
@@ -234,6 +264,36 @@ Whirlpool|pattern=scatter;count=30;spread=.4;path=swirl;path_size=1.4;path_v=.35
 Carousel|pattern=ring;count=10;spread=1.35;pat_spin=.25
 Wave of sizes|pattern=ring;count=24;spread=1.3;pulse=.7;step_time=.09
 Tunnel|pattern=nested;count=9;spread=.45;step_turn=8;step_fade=.8;spin=.25;step_time=.12
+Lazy sway|path=sway;path_size=.2;path_v=.3
+Big sway|path=sway;path_size=.8;path_v=.6;blur=.5
+Tiny bob|path=float;path_size=.12;path_v=.6
+Balloon|path=float;path_size=.3;path_v=.3;swing=10;swing_v=.2
+Bell swing|swing=28;swing_v=.8
+Tick tock|swing=20;swing_v=.5;fps=4
+Wind-up toy|spin=.6;fps=12;shake=.15
+Turbine|spin=3;blur=1
+Backwards spin|spin=-.5;blur=.4
+Double heartbeat|pulse=.6;pulse_as=heart;pulse_v=1.4
+Alarm|pulse=.35;pulse_as=tick;pulse_v=3
+Pop|pulse=.8;pulse_as=snap;pulse_v=.8
+Dance|pulse=.3;pulse_as=bounce;pulse_v=1.5;swing=14;swing_v=1.5
+Nervous|shake=.8;pulse=.1;pulse_as=random;pulse_v=3
+Beating wings|jelly=1;jelly_v=1.2
+Slow squash|jelly=.5;jelly_v=.3
+Twinkle|blink=1;blink_v=1.4
+Lighthouse|blink=1;blink_v=.25
+Hop along|path=hop;path_size=.5;path_v=.8;jelly=.3;jelly_v=1.6
+Zigzag|path=zigzag;path_size=1;path_v=.5;blur=.6
+Small orbit|path=circle;path_size=.4;path_v=.9
+Oval orbit|path=circle;path_size=1.5;path_v=.4;path_flat=.4;blur=.4
+Fast lap|path=circle;path_size=1.2;path_v=2;blur=1
+Racing eight|path=eight;path_size=1.3;path_v=1.4;blur=1
+Butterfly path|path=wander;path_size=.7;path_v=.8;jelly=.8;jelly_v=2
+Confetti|pattern=scatter;count=44;spread=2.8;path=fall;path_size=1.6;path_v=.45;flip=1.6;rnd_turn=1;rnd_size=.5
+Fountain|pattern=row;count=30;spread=.1;path=rise;path_size=1.6;path_v=.7;there_back=1;rnd_time=1;face=0
+River|pattern=scatter;count=30;spread=1.6;path=right;path_size=1.6;path_v=.4;face=0;blur=.6
+Clock hand|spin=.4;fps=2
+Marquee|pattern=ring;count=24;spread=1.3;blink=1;blink_v=1.2;step_time=.12
 """)
 
     /** What the Add button offers. Each is a small, finished layer. */
@@ -258,6 +318,56 @@ Wave line|shape=wave;sides=6;depth=.5;style=line;neon=1;width=.014;size=2.2;wobb
 Flames|shape=flame;size=.5;pattern=ring;count=20;spread=1.15;wobble=.4;wobble_v=3;colour=fire;grad=line;grad_turn=270;colour2=gold;blend=screen;alpha=.75
 Orbiting moon|shape=circle;size=.12;path=orbit;path_size=1.6;path_v=.5;colour=white;shade=.6
 Electric ring|shape=circle;style=line;neon=1;rough=.55;width=.014;size=1.2;flicker=.5;flicker_v=8;colour=c1
+Loading ring|shape=circle;style=line;size=1.25;width=.06;arc=.25;arc_run=.8;colour=c1;glow=.6
+Dashed ring|shape=circle;style=line;size=1.3;width=.04;dash=24;gap=.4;spin=.1;colour=c2
+Dial marks|shape=capsule;turn=90;size=.08;tall=.4;pattern=ring;count=60;spread=1.35;colour=white;alpha=.6;glow=0
+Lit dots|shape=circle;size=.08;pattern=ring;count=20;spread=1.35;lv_count=1;colour=level;glow=.6
+Ten bars|shape=capsule;turn=90;size=.3;tall=.4;pattern=row;count=10;spread=.36;y=.42;face=0;lv_count=1;colour=level
+Filling heart|shape=heart;size=1.6;lv_fill=1;style=both;width=.04;colour=own;hue=345;shine=.5
+Filling drop|shape=drop;size=1.6;lv_fill=1;style=both;width=.04;colour=ice;shine=.6
+Filling cup|shape=cup;size=1.4;round=.12;lv_fill=1;style=both;width=.04;colour=own;hue=28;sat=.5
+Filling bulb|shape=bulb;round=.3;size=1.6;lv_fill=1;style=both;width=.04;colour=gold;glow=.6
+Gemstone|shape=gem;size=1.5;colour=c1;grad=line;colour2=c2;shine=1;shade=.4
+Trophy|shape=trophy;round=.12;size=1.4;colour=gold;grad=line;colour2=fire;shade=.4;shine=.6
+Floating balloons|shape=balloon;round=.3;size=.4;pattern=scatter;count=12;spread=2;path=rise;path_size=1.7;path_v=.18;face=0;colour=rainbow;shade=.4
+Paper lanterns|shape=lantern;round=.2;size=.28;pattern=scatter;count=12;spread=2;path=rise;path_size=1.7;path_v=.14;face=0;colour=fire;grad=line;colour2=gold;glow=1
+Paper plane|shape=plane;size=.45;turn=60;x=.3;y=-.4;path=float;path_size=.3;colour=white;shadow=.5
+Sailing boat|shape=boat;size=.6;y=.45;swing=7;swing_v=.2;colour=white;grad=line;colour2=c1
+Mushrooms|shape=mushroom;round=.3;size=.4;anchor=bottom;y=-.06;pattern=row;count=7;spread=.9;face=0;rnd_size=.4;colour=own;hue=5;shade=.3
+Cactus row|shape=cactus;round=.2;size=.5;anchor=bottom;y=-.08;pattern=row;count=5;spread=1.1;face=0;rnd_size=.4;colour=own;hue=140;dark=.3
+Ringing bell|shape=bell;round=.2;size=.4;y=-.42;swing=18;swing_v=.8;colour=gold;shade=.4;shine=.4
+Waving flag|shape=flag;size=.45;y=-.42;wobble=.15;wobble_v=2;colour=fire
+Falling candy|shape=candy;round=.3;size=.2;pattern=scatter;count=24;spread=2.6;path=fall;path_size=1.6;path_v=.3;colour=rainbow;spin=.4;rnd_turn=1
+Spinning key|shape=key;size=.42;y=-.42;flip=.5;colour=gold;shine=.6;shade=.3
+Magnet|shape=magnet;size=1.2;colour=fire;pulse=.1;shade=.3;echo=3;echo_run=1
+Rainbow arch|shape=half;style=line;arc=.67;size=1;width=.06;pattern=nested;count=6;spread=.3;colour=rainbow;y=-.1
+Sun rays|shape=ray;depth=.12;size=1.6;pattern=ring;count=14;spread=.6;colour=gold;alpha=.3;blend=screen;pat_spin=.05;glow=0
+Big moon|shape=moon;depth=.5;size=.7;y=-.35;colour=gold;glow=1;swing=5
+Night sky|shape=circle;size=.025;pattern=scatter;count=80;spread=3.4;colour=white;blink=1;blink_v=.4;rnd_size=.7
+Meteor shower|shape=line;style=line;size=.4;turn=-35;width=.04;pattern=scatter;count=14;spread=2.6;path=fall;path_size=1.6;path_v=.8;face=0;colour=white;blur=.8
+Drifting clouds|shape=cloud;size=.5;pattern=scatter;count=6;spread=1.9;path=left;path_size=1.6;path_v=.08;face=0;colour=white;alpha=.7
+Mountains|shape=mountain;size=1.8;anchor=bottom;y=-.15;colour=c1;dark=.6;glow=0;enter=rise
+Pine forest|shape=tree;size=.6;anchor=bottom;y=-.12;pattern=row;count=9;spread=.6;face=0;rnd_size=.5;colour=own;hue=160;dark=.5;glow=0;enter=rise
+City row|shape=squircle;depth=.02;size=.55;tall=2.2;anchor=bottom;y=-.02;pattern=row;count=9;spread=.62;face=0;rnd_size=.6;colour=c1;dark=.7;glow=0;enter=rise
+Grass|shape=leaf;wide=.25;size=.35;anchor=bottom;y=-.04;pattern=row;count=40;spread=.16;face=0;rnd_size=.6;swing=10;step_time=.1;colour=own;hue=120;dark=.3;glow=0
+Swimming fish|shape=fish;size=.2;turn=180;pattern=scatter;count=9;spread=1.8;path=right;path_size=1.6;path_v=.18;face=0;colour=fire;hue_step=20;swing=6
+Butterfly swarm|shape=butterfly;size=.22;pattern=scatter;count=10;spread=1.7;path=float;path_size=.5;jelly=1;jelly_v=1.5;colour=c2;hue_step=20;face=0
+Falling petals|shape=leaf;size=.12;pattern=scatter;count=30;spread=2.6;path=fall;path_size=1.6;path_v=.25;colour=own;hue=340;sat=.4;swing=50;rnd_turn=1
+Falling leaves|shape=leaf;size=.2;pattern=scatter;count=22;spread=2.6;path=fall;path_size=1.6;path_v=.3;colour=own;hue=28;swing=40;rnd_turn=1
+Leaf wreath|shape=leaf;size=.28;pattern=ring;count=24;spread=1.25;turn=45;colour=own;hue=130;sat=.6;shade=.3;copy_s=1.4
+Petal ring|shape=leaf;size=.5;pattern=ring;count=12;spread=1;colour=c2;grad=copies;colour2=c1;alpha=.8;copy_s=1
+Rain|shape=line;style=line;turn=82;size=.16;width=.05;pattern=scatter;count=55;spread=3;path=fall;path_size=1.6;path_v=1.6;face=0;colour=ice;alpha=.6;blur=.8
+Embers|shape=circle;size=.05;pattern=scatter;count=40;spread=2.2;path=rise;path_size=1.6;path_v=.5;colour=fire;flicker=.3;rnd_size=.7;glow=1;face=0
+Confetti|shape=slant;size=.09;pattern=scatter;count=44;spread=2.8;path=fall;path_size=1.6;path_v=.45;flip=1.6;colour=rainbow;rnd_turn=1;glow=.1
+Floating hearts|shape=heart;size=.16;pattern=scatter;count=20;spread=2.2;path=rise;path_size=1.6;path_v=.3;face=0;colour=own;hue=345;rnd_size=.6
+Music notes|shape=note;size=.18;pattern=scatter;count=12;spread=1.6;path=rise;path_size=1.4;path_v=.35;face=0;colour=gold;swing=18
+Sonar pings|shape=circle;style=line;size=.9;width=.025;echo=6;echo_gap=.3;echo_run=1;colour=c1;glow=.4
+Spiral arms|shape=spiral;sides=3;style=line;neon=1;size=1.6;width=.035;spin=.5;colour=c1
+Tunnel|shape=squircle;depth=.1;style=line;neon=1;width=.03;size=.6;pattern=nested;count=8;spread=.6;step_turn=5;step_fade=.6;colour=c1;grad=copies;colour2=c2
+Halo|shape=circle;style=line;size=.5;lean=70;y=-.38;width=.1;colour=gold;glow=.9;path=float;path_size=.08
+Angel wings|shape=wing;mirror=side;size=1.4;swing=6;swing_v=.35;colour=white;grad=line;grad_turn=90;colour2=c1
+Shield|shape=shield;round=.2;size=1.5;style=both;alpha=.6;width=.04;colour=c1;shine=.6
+Sketched line of light|shape=lissajous;sides=3;depth=.4;style=line;neon=1;width=.025;size=1.4;arc=.4;arc_run=.3;colour=c2
 """)
 
     /** Reads "key=value;key=value", the short form the ready-made animations are written in. */

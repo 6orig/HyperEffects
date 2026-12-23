@@ -184,6 +184,8 @@ object ChargeHandler {
             wireless && Prefs.separateWireless -> Prefs.animationWireless
             else -> Prefs.animation
         }
+        // Preview shows the design that was chosen; only a real charge changes it.
+        if (Prefs.shuffleDesigns && level <= 100 && Prefs.crashCount < 3) Presets.family(pick)?.let { return it.random().ref }
         return if (Presets.exists(pick)) pick else "preset:liquid_glass"
     }
 

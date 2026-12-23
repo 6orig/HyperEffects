@@ -1,5 +1,9 @@
 package com.hypereffects.app.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import android.content.Context
 import android.content.Intent
 import android.media.MediaPlayer
@@ -75,6 +79,8 @@ fun SoundScreen(open: (Page) -> Unit) {
     var slot by rememberSaveable { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var every by rememberSaveable { mutableStateOf(false) }
+    var kind by rememberSaveable { mutableStateOf("classic") }
+    var query by rememberSaveable { mutableStateOf("") }
 
     val selected = when (slot) { 0 -> Prefs.soundConnect; 1 -> Prefs.soundDisconnect; else -> Prefs.soundFull }
     fun set(ref: String) {
@@ -123,7 +129,15 @@ fun SoundScreen(open: (Page) -> Unit) {
                 if (slot != 2) SoundRow("stock", "Phone's own sound", "Leave it as it is", selected == "stock") { set("stock") }
                 SoundRow("silent", "No sound", if (slot == 0) "Mute the phone's sound and play nothing" else null, selected == "silent") { set("silent") }
                 SwitchRow("Show all ${Synth.sounds.size} sounds", every) { every = it }
-                Synth.sounds.filterIndexed { i, s -> every || i < 12 || s.ref == selected }.forEach { SoundRow(it.ref, it.name, it.description, selected == it.ref) { set(it.ref) } }
+                if (every) ContentRow {
+                    Column {
+                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search sounds") }, singleLine = true)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for ((id, name) in Synth.groups + ("" to "All")) FilterChip(kind == id, { kind = id }, { Text(name) }, shape = CircleShape)
+                        }
+                    }
+                }
+                Synth.sounds.filterIndexed { i, s -> s.ref == selected || if (every) (kind.isEmpty() || Synth.group(s.id) == kind) && s.name.contains(query.trim(), true) else i < 12 }.forEach { SoundRow(it.ref, it.name, it.description, selected == it.ref) { set(it.ref) } }
             }
         }
         item {

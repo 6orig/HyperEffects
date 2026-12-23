@@ -104,6 +104,7 @@ object Prefs {
     var nightEnd by pref("night_end", 7)
     var editing by pref("editing", "", exported = false)
     var shuffleAnimation by pref("shuffle_animation", false)
+    var shuffleDesigns by pref("shuffle_designs", false)
     var favourites by pref("favourites", emptySet<String>())
 
     // Animation look

@@ -1,5 +1,8 @@
 package com.hypereffects.app.ui
 
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
@@ -195,14 +198,18 @@ fun ChoiceRow(title: String, options: List<Pair<String, String>>, value: String,
         Column {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Long lists start short, with the chosen one always in view.
+            var all by rememberSaveable { mutableStateOf(false) }
+            val shown = if (all || options.size <= 20) options else options.filterIndexed { i, o -> i < 12 || o.first == value }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                for ((id, name) in options) {
+                for ((id, name) in shown) {
                     val on = id == value
                     FilterChip(
                         on, { onChange(id) }, { Text(name) }, shape = CircleShape,
                         leadingIcon = if (on) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null,
                     )
                 }
+                if (options.size > 20) TextButton({ all = !all }) { Text(if (all) "Show fewer" else "Show all ${options.size}") }
             }
         }
     }

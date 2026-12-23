@@ -11,7 +11,7 @@ import com.hypereffects.app.render.Control
 import com.hypereffects.app.render.Layer
 import com.hypereffects.app.render.Project
 import com.hypereffects.app.render.Studio
-import com.hypereffects.app.render.StudioGallery
+import com.hypereffects.app.render.Presets
 import com.hypereffects.app.render.Values
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -210,7 +210,7 @@ class Editor(private val original: Project) {
         fun blank() = Project(Projects.newId(), "My animation", "Made in the editor", Studio.scene.empty(), listOf(Layer(1, "Neon ring", Studio.starts.first { it.name == "Neon ring" }.v)))
 
         fun mix(id: String = Projects.newId(), name: String = "Surprise", r: Random = Random.Default): Project {
-            val from = StudioGallery.all.shuffled(r).take(3)
+            val from = Presets.all.mapNotNull { it.project }.shuffled(r).take(3)
             val layers = from.map { it.layers.random(r) }.sortedByDescending { it.v.f("size") }.mapIndexed { i, l ->
                 val v = if (l.v.s("colour") in setOf("c1", "c2", "c3", "own", "white")) l.v.with("colour", listOf("c1", "c2", "c3").random(r)) else l.v
                 l.copy(id = i + 1, v = v, hidden = false, locked = false)

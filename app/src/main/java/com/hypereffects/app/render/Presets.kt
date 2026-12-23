@@ -48,7 +48,32 @@ object Presets {
         Preset("minimal", "Minimal", "One line of light and your percentage") { Minimal() },
     )
 
-    val all by lazy { builtIn + StudioGallery.all.map { Preset(it) } }
+    /** Each preset with its other designs, the original first. */
+    val families: List<List<Preset>> by lazy {
+        val more = StudioVariants.all.groupBy { it.id.dropLast(2) }
+        (builtIn + StudioGallery.all.map { Preset(it) }).map { p -> listOf(p) + more[p.id].orEmpty().map { Preset(it) } }
+    }
+    val all by lazy { families.flatten() }
+    private val familyOf by lazy { families.flatMap { f -> f.map { it.ref to f } }.toMap() }
+
+    /** The designs of the preset [ref] belongs to, or null for the user's own animations. */
+    fun family(ref: String): List<Preset>? = familyOf[ref]
+
+    class Topic(val id: String, val name: String, ids: String) { val ids = ids.split(' ').toSet() }
+
+    /** For finding a preset by mood. "Fills up" also takes in every design that holds liquid. */
+    val topics = listOf(
+        Topic("nature", "Nature", "aurora tide jellyfish butterflies blossom fireflies bubbles frost inferno lightning ripple solar petals snow lotus rainbow butter ocean crystalc leafs clouds flames sakura umbre clover mount tulips electric"),
+        Topic("space", "Space", "black_hole nebula galaxy comet warp orbit solar galaxyrings comets rocketl atoms warpst portal radar vortex neonstar"),
+        Topic("neon", "Neon", "pulse neon_waves tunnel ring plasma neonstar magic waveform portal kaleido sunburst tunnelsq infin eyes lissa rose loops electric cyber sound_ring dnas"),
+        Topic("tech", "Tech", "ninja reactor hologram circuit hex dna rain stream cyber gears matrix radar equal badge batteryb plugin dots arrows hexes stepsup dnas"),
+        Topic("cute", "Cute", "hearts bubbletea ghosts catn paper houseq clover butter petals umbre tulips sakura fireworks2 crown rainbow jellyfish clouds"),
+        Topic("party", "Party", "fireworks fireworks2 sound_ring equal vinyl crown diamondr rainbow stepsup neon_waves hearts"),
+        Topic("calm", "Calm", "wings minimal material_you ripple tide bubbles fireflies infin glassy liquid lissa hour rose waveform dots mount clouds lotus snow"),
+        Topic("fills", "Fills up", "liquid_glass tide hour batteryb badge liquid_metal stepsup"),
+    )
+    fun inTopic(p: Preset, original: Preset, topic: Topic) =
+        if (topic.id == "fills") p.project?.layers?.any { it.v.b("lv_fill") } ?: (p.id in topic.ids) else original.id in topic.ids
     private val refs by lazy { all.associateBy { it.ref } }
 
     fun byRef(ref: String): Preset? = refs[ref] ?: Projects.preset(ref)

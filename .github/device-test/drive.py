@@ -177,6 +177,9 @@ token = token.group(1) if token else ""
 check("private token exists", token)
 presets = re.findall(r'Preset\("([a-z_]+)"', open("app/src/main/java/com/hypereffects/app/render/Presets.kt").read())
 studio = re.findall(r"^([a-z0-9]+)\|", open("app/src/main/java/com/hypereffects/app/render/StudioGallery.kt").read(), re.M)
+designs = [d for f in ("StudioVariants", "StudioVariants2") for d in re.findall(r"^([a-z0-9_]+_[23])\|", open(f"app/src/main/java/com/hypereffects/app/render/{f}.kt").read(), re.M)]
+# All 294 would take the emulator too long, so every tenth of the other designs stands for the rest.
+ran = presets + studio + designs[::10]
 
 
 def brightness(name):
@@ -205,7 +208,7 @@ def run_preset(p, name, wait=3.2):
 
 
 if not LSPOSED:
-    check("there are 98 presets", len(presets) == 36 and len(studio) == 62, f"{len(presets)} and {len(studio)}")
+    check("there are 98 presets with 2 more designs each", len(presets) == 36 and len(studio) == 62 and len(designs) == 196, f"{len(presets)}, {len(studio)} and {len(designs)}")
     print("surface blur:", sh("getprop ro.surface_flinger.supports_background_blur"), sh("dumpsys window | grep -i blur"), flush=True)
     # The app is light and the animation dark, so a bright strip means the app shows through.
     run_preset("minimal", "see-through")
@@ -425,12 +428,23 @@ time.sleep(2)
 
 if not LSPOSED:
     shown = []
-    for p in presets + studio:
+    for p in ran:
         run_preset(p, f"preset-{p}", 2.5)
         if opened:
             shown.append(p)
     broken = [l for l in log().splitlines() if l.split("\t")[2:3] == ["render"]]
-    check("every preset ran", shown == presets + studio and not broken, f"not shown: {set(presets + studio) - set(shown)} {broken}")
+    check("every preset ran", shown == ran and not broken, f"not shown: {set(ran) - set(shown)} {broken}")
+
+    # The 1, 2, 3 buttons on a card change the design of the preset in use
+    sh(f"am force-stop {PKG}")
+    sh(f"sed -i -E 's|(name=\\"animation\\">)[^<]*|\\1preset:liquid_glass|' /data/data/{PKG}/shared_prefs/settings.xml")
+    page("ANIMATION")
+    wait_find("Use my own video or animation")
+    tap("Design 2 of Liquid Glass, Glass Battery", scroll=8)
+    time.sleep(2)
+    shot("19-designs")
+    design = re.search(r'name="animation">([^<]*)', sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml"))
+    check("a card's buttons change the design", design and design.group(1) == "preset:liquid_glass_2", design and design.group(1))
 
     # The size slider on Home makes the animation smaller
     sh(f"am start -W -n {PKG}/.MainActivity")

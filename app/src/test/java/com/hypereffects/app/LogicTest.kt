@@ -190,11 +190,25 @@ class LogicTest {
         assertEquals(0xFF808080.toInt(), 0xFF808080.toInt().vivid(1f))
     }
 
-    @Test fun `there are ninety-eight presets with unique ids`() {
+    @Test fun `all ninety-eight presets have three designs`() {
         assertEquals(36, Presets.builtIn.size)
-        assertEquals(98, Presets.all.size)
-        assertEquals(98, Presets.all.map { it.id }.toSet().size)
-        assertEquals(98, Presets.all.map { it.name }.toSet().size)
+        assertEquals(98, Presets.families.size)
+        Presets.families.forEach { f -> assertEquals(listOf(f[0].id, f[0].id + "_2", f[0].id + "_3"), f.map { it.id }) }
+        assertEquals(294, Presets.all.map { it.id }.toSet().size)
+        assertEquals(294, Presets.all.map { it.name }.toSet().size)
+    }
+
+    @Test fun `the designs of a preset are drawn with different shapes`() {
+        Presets.families.forEach { f ->
+            val drawn = f.mapNotNull { p -> p.project?.layers?.map { l -> l.v.map.filterKeys { it !in setOf("colour", "colour2", "hue", "hue2", "sat", "sat2", "bri", "bri2") } } }
+            assertEquals(f[0].id, drawn.size, drawn.toSet().size)
+        }
+    }
+
+    @Test fun `every preset can be found by mood`() {
+        val ids = Presets.families.map { it[0].id }.toSet()
+        Presets.topics.forEach { assertTrue(it.id, ids.containsAll(it.ids)) }
+        assertEquals(emptySet<String>(), ids.filter { id -> Presets.topics.none { id in it.ids } }.toSet())
     }
 
     @Test fun `every ready-made look, move and layer is valid`() {
@@ -212,7 +226,7 @@ class LogicTest {
         // A list that is used twice counts once, and "off" choices aren't counted.
         val options = controls.filter { it.key !in setOf("base", "percent_look", "percent_font") }.map { it.options }.distinct().flatten().filter { it.first !in setOf("none", "off", "normal", "single") }
         val added = listOf(controls.size, options.size, Presets.all.size - 36, Studio.looks.size, Studio.moves.size, Studio.starts.size, Synth.sounds.size - 12, Haptics.patterns.size - 6)
-        assertTrue("$added = ${added.sum()}", added.sum() >= 500)
+        assertTrue("$added = ${added.sum()}", added.sum() >= 1000)
     }
 
     @Test fun `an animation survives being saved and read back`() {
@@ -307,6 +321,7 @@ class LogicTest {
         val (times, amps) = Haptics.beats(255, "30:9 70 30:5")
         assertEquals(listOf(0L, 30L, 70L, 30L), times.toList())
         assertEquals(listOf(0, 255, 0, 141), amps.toList())
+        assertEquals(48, Haptics.patterns.map { it.first }.toSet().size)
     }
 
     @Test fun `there are more than fifty settings`() = assertTrue(Prefs.settingCount >= 50)

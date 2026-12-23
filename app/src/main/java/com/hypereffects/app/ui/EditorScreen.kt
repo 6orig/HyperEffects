@@ -106,7 +106,7 @@ import com.hypereffects.app.render.Outlines
 import com.hypereffects.app.render.Palette
 import com.hypereffects.app.render.Project
 import com.hypereffects.app.render.Studio
-import com.hypereffects.app.render.StudioGallery
+import com.hypereffects.app.render.Presets
 import com.hypereffects.app.render.StudioRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -204,7 +204,7 @@ fun EditorScreen(back: () -> Unit) {
         adding = false
     }
     if (borrowing) {
-        val all = remember { (Projects.list + StudioGallery.all).filter { it.id != e.project.id }.flatMap { p -> p.layers.map { p.name to it } } }
+        val all = remember { (Projects.list + Presets.all.mapNotNull { it.project }).filter { it.id != e.project.id }.flatMap { p -> p.layers.map { p.name to it } } }
         PickDialog("Borrow a layer", all.map { "${it.second.name}, from ${it.first}" }, { borrowing = false }) { i ->
             if (!e.add(all[i].second.name, all[i].second.v)) toast(FULL)
             borrowing = false
@@ -279,7 +279,7 @@ private fun Stage(e: Editor, palette: Palette, modifier: Modifier) {
                         else -> Modifier.previewBackdrop()
                     },
                 )
-                .pointerInput(Unit) { detectTransformGestures { _, pan, zoom, turn -> e.gesture(pan.x / (size.width / 2f), pan.y / (size.height / 2f), zoom, turn) } }
+                .pointerInput(Unit) { detectTransformGestures { _, pan, zoom, turn -> frame.w = size.width.toFloat(); frame.h = size.height.toFloat(); e.gesture(pan.x / frame.spanX, pan.y / frame.spanY, zoom, turn) } }
                 .pointerInput(Unit) { detectTapGestures(onDoubleTap = { e.time = 0f }, onTap = { e.playing = !e.playing }) }
                 .semantics { contentDescription = "Preview of ${e.project.name}" },
         ) {
@@ -560,8 +560,11 @@ private fun AskDialog(a: Ask, close: () -> Unit) {
 fun PickDialog(title: String, options: List<String>, close: () -> Unit, pick: (Int) -> Unit) = AlertDialog(
     close, title = { Text(title) },
     text = {
+        var find by remember { mutableStateOf("") }
+        val found = options.indices.filter { options[it].contains(find.trim(), true) }
         LazyColumn(Modifier.heightIn(max = 420.dp)) {
-            items(options.size) { i -> Text(options[i], Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { pick(i) }.padding(12.dp), style = MaterialTheme.typography.bodyLarge) }
+            if (options.size > 15) item { OutlinedTextField(find, { find = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), label = { Text("Search") }, singleLine = true) }
+            items(found) { i -> Text(options[i], Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { pick(i) }.padding(12.dp), style = MaterialTheme.typography.bodyLarge) }
         }
     },
     confirmButton = {}, dismissButton = { TextButton(close) { Text("Cancel") } },

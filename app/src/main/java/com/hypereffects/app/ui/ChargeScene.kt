@@ -80,6 +80,8 @@ import com.hypereffects.app.render.Palette
 import com.hypereffects.app.render.Preset
 import com.hypereffects.app.render.Presets
 import com.hypereffects.app.render.Project
+import com.hypereffects.app.render.SPAN_X
+import com.hypereffects.app.render.SPAN_Y
 import com.hypereffects.app.render.Values
 import com.hypereffects.app.render.hsv
 import kotlinx.coroutines.Dispatchers
@@ -364,7 +366,7 @@ fun ChargeScene(
         if (Prefs.showClock && scene?.b("clock") != false) Clock(Modifier.align(Alignment.TopCenter).padding(top = h * .09f).then(slide(-1f)))
         if (Prefs.showPercent && scene?.b("percent") != false) {
             Box(
-                Modifier.fillMaxSize().offset(maxWidth / 2 * Prefs.scale * (scene?.f("percent_x") ?: 0f), if (isPreset) h * (Prefs.centerY - .5f) + h / 2 * Prefs.scale * (scene?.f("percent_y") ?: 0f) else h * .16f).graphicsLayer {
+                Modifier.fillMaxSize().offset(r * SPAN_X * (scene?.f("percent_x") ?: 0f), if (isPreset) h * (Prefs.centerY - .5f) + r * SPAN_Y * (scene?.f("percent_y") ?: 0f) else h * .16f).graphicsLayer {
                     val away = if (leaving) 1 - visible() else 1 - enter.value
                     val s = if (leaving) 1 + .45f * away * away else 1 - .55f * away
                     scaleX = s
@@ -426,7 +428,7 @@ fun SceneNumber(project: Project?, level: Int, size: Float = Prefs.scale) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val r = minOf(maxWidth, maxHeight * .62f) * .33f * size
         Box(
-            Modifier.fillMaxSize().offset(maxWidth / 2 * size * (scene?.f("percent_x") ?: 0f), maxHeight * (Prefs.centerY - .5f) + maxHeight / 2 * size * (scene?.f("percent_y") ?: 0f)),
+            Modifier.fillMaxSize().offset(r * SPAN_X * (scene?.f("percent_x") ?: 0f), maxHeight * (Prefs.centerY - .5f) + r * SPAN_Y * (scene?.f("percent_y") ?: 0f)),
             contentAlignment = Alignment.Center,
         ) { Percent(level, r, scene = scene) }
     }

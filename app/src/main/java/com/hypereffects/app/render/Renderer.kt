@@ -22,6 +22,9 @@ import kotlin.math.sqrt
 
 const val TAU = 6.2831855f
 
+const val SPAN_X = 1.515f
+const val SPAN_Y = 3.3f
+
 /** Everything a renderer needs for one frame. Reused between frames. */
 class Frame(var palette: Palette) {
     var w = 0f
@@ -42,6 +45,9 @@ class Frame(var palette: Palette) {
     val cx get() = w / 2
     val cy get() = h * centerY
     val r get() = min(w, h * .62f) * .33f * scale
+    /** What 100% sideways and 100% up mean: half the width and height of a tall phone, whatever the picture is drawn on, so parts stay together. */
+    val spanX get() = r * SPAN_X
+    val spanY get() = r * SPAN_Y
     /** Opening ease, 0..1 over the first second. */
     val intro get() = easeOut((t / .9f).coerceIn(0f, 1f))
     /** Like [intro] but springy: overshoots once, then settles on 1. */

@@ -85,7 +85,29 @@ goodbye|Goodbye|Gentle falling phrase|kalimba|1.6|79 76 72 67|.14
         Tune(BuiltinSound(p[0], p[1], p[2]), p[3], p[4].toFloat(), p[5].split(' ').mapIndexed { i, n -> 440f * 2f.pow((n.toInt() - 69) / 12f) to i * gap })
     }
 
-    val sounds = classics + tunes.map { it.sound }
+    /** Instruments that each play every phrase: id, name, lowest note and how long the last note rings. */
+    private val players = listOf(
+        Player("pluck", "Harp", 60, 1.2f), Player("kalimba", "Kalimba", 67, .9f), Player("box", "Music box", 84, .9f), Player("vibes", "Vibraphone", 60, 1.6f), Player("bell", "Bells", 60, 2f),
+        Player("flute", "Flute", 72, .8f), Player("strings", "Strings", 48, 1.8f), Player("organ", "Organ", 60, 1f), Player("saw", "Synth", 60, .8f), Player("square", "Game", 72, .6f),
+        Player("sonar", "Sonar", 72, 1.4f), Player("wood", "Marimba wood", 72, .3f), Player("keys", "Electric piano", 60, 1.4f), Player("steel", "Steel drum", 72, .8f), Player("drip", "Water drop", 84, .4f),
+    )
+    private class Player(val voice: String, val name: String, val base: Int, val ring: Float)
+    private class Phrase(val id: String, val name: String, val about: String, val gap: Float, vararg val steps: Int)
+    private val phrases = listOf(
+        Phrase("rise", "rising", "Five notes going up", .1f, 0, 4, 7, 12, 16), Phrase("fall", "falling", "Five notes coming down, good for unplugging", .1f, 16, 12, 7, 4, 0),
+        Phrase("hello", "hello", "Three open notes", .14f, 0, 7, 12), Phrase("ask", "question", "A phrase that ends in the air", .16f, 0, 4, 2, 9),
+        Phrase("chord", "chord", "Four notes nearly together", .025f, 0, 4, 7, 11), Phrase("lull", "lullaby", "Six slow, soft notes", .22f, 7, 4, 7, 9, 7, 4),
+        Phrase("dance", "dance", "Six quick, bouncy notes", .11f, 0, 7, 4, 7, 12, 7),
+    )
+    private val phrased = players.flatMap { p -> phrases.map { q ->
+        Tune(BuiltinSound("${p.voice}_${q.id}", "${p.name} ${q.name}", q.about), p.voice, (q.steps.size - 1) * q.gap + p.ring, q.steps.mapIndexed { i, n -> 440f * 2f.pow((p.base + n - 69) / 12f) to i * q.gap })
+    } }
+
+    val sounds = classics + tunes.map { it.sound } + phrased.map { it.sound }
+
+    /** The sounds one under the other by instrument, for the list's filter. */
+    val groups = listOf("classic" to "Classics") + players.map { it.voice to it.name }
+    fun group(id: String) = id.substringBeforeLast('_', "classic").takeIf { v -> players.any { it.voice == v } } ?: "classic"
 
     /** One note of an instrument, [t] seconds after it starts. */
     private fun voice(name: String, f: Float, t: Float): Float = when (name) {
@@ -120,7 +142,7 @@ goodbye|Goodbye|Gentle falling phrase|kalimba|1.6|79 76 72 67|.14
         return f
     }
 
-    fun render(id: String): FloatArray = tunes.firstOrNull { it.sound.id == id }?.let { t -> notes(t.sec, *t.notes.toTypedArray()) { f, x -> voice(t.voice, f, x) } } ?: when (id) {
+    fun render(id: String): FloatArray = (tunes + phrased).firstOrNull { it.sound.id == id }?.let { t -> notes(t.sec, *t.notes.toTypedArray()) { f, x -> voice(t.voice, f, x) } } ?: when (id) {
         "bloom" -> mix(1.8f, 261.63f, 329.63f, 392f, 523.25f) { f, t -> (sine(f, t) + .25f * sine(f * 2.003f, t)) * swell(t, .28f, 2.6f) }
         "droplet" -> buffer(.45f) { t -> sweep(t, 520f, 1350f, .055f) * exp(-t * 13f) }
         "powerup" -> buffer(1.1f) { t ->

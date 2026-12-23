@@ -82,22 +82,14 @@ class StudioRenderer(project: Project) : Renderer() {
     private var al = 1f
     private var draw = 1f
 
-    /** Every part shrinks together around the middle; only the background colour still fills the screen. */
-    override fun render(c: Canvas, f: Frame) {
-        val size = f.scale
-        f.scale = 1f
-        wash(c, f)
-        c.save()
-        c.scale(size, size, f.cx, f.cy)
-        draw(c, f)
-        c.restore()
-        f.scale = size
-    }
+    /** Everything is measured in [Frame.r], so the size setting already shrinks it as a whole. */
+    override fun render(c: Canvas, f: Frame) = draw(c, f)
 
     override fun draw(c: Canvas, f: Frame) {
         val s = project.scene
         val t = f.t * s.f("speed")
         val zoom = s.f("zoom") * (1 + s.f("breathe") * .12f * sin(t * s.f("breathe_v") * TAU)) * (1 + s.f("fly") * 1.6f * (1 - easeOut((f.t / 1.1f).coerceIn(0f, 1f))))
+        wash(c, f)
         back(c, f, t)
         c.save()
         val sway = s.f("sway") * f.r * .16f
@@ -216,7 +208,9 @@ class StudioRenderer(project: Project) : Renderer() {
         if (l.fps > 0) mt = floor(mt * l.fps) / l.fps
         val size = f.r * l.size * (1 + l.lvSize * (f.level * 2 - 1)).coerceAtLeast(.05f)
         val many = l.pattern != "single" || l.flows
-        val n = if (!many) 1 else (l.count * (1 - l.lvCount * (1 - f.level))).roundToInt().coerceIn(1, 80)
+        val n = if (!many) 1 else l.count.coerceIn(1, 80)
+        // Copies light up in place, so a dim row behind them lines up.
+        val shown = (n * (1 - l.lvCount * (1 - f.level))).roundToInt().coerceIn(1, n)
         val ax = when (l.anchor) { "left" -> -f.cx; "right" -> f.w - f.cx; else -> 0f }
         val ay = when (l.anchor) { "top" -> -f.cy; "bottom" -> f.h - f.cy; else -> 0f }
         val mirrors = when (l.mirror) { "side", "up" -> 2; "both" -> 4; "six" -> 6; "eight" -> 8; else -> 1 }
@@ -225,7 +219,7 @@ class StudioRenderer(project: Project) : Renderer() {
         if (l.shape != "text") outline(l, size, mt, f.level, 1f)
 
         c.save()
-        c.translate(ax + l.x * f.w / 2, ay + l.y * f.h / 2)
+        c.translate(ax + l.x * f.spanX, ay + l.y * f.spanY)
         for (m in 0 until mirrors) {
             c.save()
             when (l.mirror) {
@@ -236,7 +230,7 @@ class StudioRenderer(project: Project) : Renderer() {
             }
             if (l.lean > 0) { c.rotate(l.leanDir); c.scale(1f, cos(l.lean * RAD)) ; c.rotate(-l.leanDir) }
             if (l.lvTurn != 0f) c.rotate(l.lvTurn * 360 * f.level)
-            for (i in 0 until n) {
+            for (i in 0 until shown) {
                 val late = if (n > 1) l.copyS * i / n else 0f
                 val e = ((t - l.enterAt - late) / l.enterS).coerceIn(0f, 1f)
                 if (e <= 0f && l.enter != "none") continue

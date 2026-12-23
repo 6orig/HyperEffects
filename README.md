@@ -18,16 +18,16 @@ Without LSPosed, a background service detects the charger instead. The phone's o
 
 ## What it does
 
-- **98 animations:** 36 classics such as Liquid Glass, Material You, Black Hole, Inferno and Galaxy, and 62 made with the editor's own controls, from Solar Flare to Lava Lamp.
-- **An editor** to make your own. Start from a blank page, a surprise or any of the 98. Up to 24 layers, each with a shape, paint, colours, copies, movement, timing and a link to the battery level. There are over 150 controls, ready-made looks and moves, undo, and a live preview you can drag, pinch and turn. Animations can be shared as text or a file.
+- **98 animations with three designs each, 294 in all.** Tap 1, 2 or 3 on a card to switch: Liquid Glass, for example, also comes as a glass battery and a glass heart. Filter them by Nature, Space, Neon, Tech, Cute, Party, Calm or Fills up, or let the design change at every charge.
+- **An editor** to make your own. Start from a blank page, a surprise or any of the 294. Up to 24 layers, each with a shape, paint, colours, copies, movement, timing and a link to the battery level. There are over 150 controls, ready-made looks and moves, undo, and a live preview you can drag, pinch and turn. Animations can be shared as text or a file.
 - **Smooth:** runs at the screen's highest refresh rate, lowers detail when a phone can't keep up, and carries on without a jump after a hitch.
 - **See-through background:** your screen or wallpaper shows behind the animation, blurred. Android does the blur where the phone supports it, otherwise root does. Without either it's only darkened. Tinted and black backgrounds are also there.
 - **Motion blur** on moving light, on the charging screen's text and on the app's own pages. Each has its own setting.
 - **Resize:** a size slider on Home, from 20% to 160%, for presets and for your own videos.
-- **Look:** speed, particles, size, position, colour, 16 colour sets, number font, clock style and background can be changed.
+- **Look:** speed, particles, size, position, colour, 66 colour sets, number font, clock style and background can be changed.
 - **Different animations** for wireless charging, a low battery and the night.
 - **Your own files:** videos, pictures, GIFs, Lottie animations and any sound the phone can play.
-- **Sounds** for plugging in, unplugging and a full battery, with 50 built in.
+- **Sounds** for plugging in, unplugging and a full battery, with 155 built in, sorted by instrument.
 - **When it plays:** battery range, quiet hours, calls, silent mode, battery saver and more. Full screen or a small floating pill.
 - **Battery alerts** for a charge limit, heat and slow charging, plus a charging history.
 - **Fix problems:** checks with one-tap fixes, a simulated plug-in, a hook finder for phones with unusual SystemUI code, and a report to share.
