@@ -298,6 +298,9 @@ crash = adb("logcat", "-d", "-b", "crash")
 check("no crashes", PKG not in crash and "systemui" not in crash, crash[:1500])
 with open(f"{OUT}/app-log.txt", "w") as f:
     f.write(log())
+if LSPOSED:
+    with open(f"{OUT}/lsposed.txt", "w") as f:
+        f.write(sh("cat /data/adb/lspd/log/modules_*.log | tail -c 60000"))
 with open(f"{OUT}/logcat.txt", "w") as f:
     f.write(adb("logcat", "-d", timeout=120)[-1_500_000:])
 with open(f"{OUT}/players.txt", "w") as f:
