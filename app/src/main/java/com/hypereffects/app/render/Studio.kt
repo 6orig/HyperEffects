@@ -238,14 +238,14 @@ Tunnel|pattern=nested;count=9;spread=.45;step_turn=8;step_fade=.8;spin=.25;step_
 
     /** What the Add button offers. Each is a small, finished layer. */
     val starts = ready("""
-Circle|size=.8
+Circle|size=1.3
 Ring|shape=circle;style=line;size=1.2;width=.04
 Neon ring|shape=circle;style=line;neon=1;size=1.25;width=.025;arc=.7;arc_run=.4
 Battery arc|shape=circle;style=line;size=1.25;width=.09;arc_level=1;colour=level
-Star|shape=star;size=.9;spin=.1
-Heart|shape=heart;size=.9;colour=own;hue=345;pulse=.25;pulse_as=heart
-Lightning bolt|shape=bolt;size=.8;colour=gold;glow=.8
-Battery that fills|shape=battery;round=.35;size=1.1;lv_fill=1;style=both;colour=level
+Star|shape=star;size=1.7;spin=.1
+Heart|shape=heart;size=1.7;colour=own;hue=345;pulse=.25;pulse_as=heart
+Lightning bolt|shape=bolt;size=1.8;colour=gold;glow=.8
+Battery that fills|shape=battery;round=.35;size=1.7;lv_fill=1;style=both;colour=level
 Words|shape=text;size=.35;y=-.4;glow=.4;colour=white
 Sparks|shape=sparkle;size=.12;pattern=scatter;count=30;spread=1.8;blink=1;rnd_size=.6;colour=white
 Falling snow|shape=snowflake;size=.14;pattern=scatter;count=40;spread=3;path=fall;path_size=1.6;path_v=.2;spin=.3;rnd_size=.7;colour=ice

@@ -370,6 +370,9 @@ if LSPOSED:
 sh(f"am start -W -n {PKG}/.MainActivity")
 time.sleep(1.5)
 tap("Settings")
+for _ in range(4):
+    sh("input swipe 270 400 270 1000 150")  # the page remembers where it was scrolled to
+    time.sleep(.5)
 wide = [n for n in nodes() if n.get("text") == "Full screen"]  # the pill was on; the second one is for an unlocked phone
 if wide:
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", wide[-1].get("bounds")))

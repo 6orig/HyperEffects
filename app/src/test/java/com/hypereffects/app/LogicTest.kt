@@ -259,7 +259,7 @@ class LogicTest {
         assertEquals(listOf("Star", "Neon ring"), e.project.layers.map { it.name })
         e.lock()
         e.set("size", 3f)
-        assertEquals(.9f, e.values.f("size"))
+        assertEquals(1.7f, e.values.f("size"))
         e.remove()
         assertEquals(listOf("Neon ring"), e.project.layers.map { it.name })
         e.remove()
