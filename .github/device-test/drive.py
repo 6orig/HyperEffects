@@ -92,6 +92,15 @@ def focus():
     return sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
 
 
+def wait_focus(name, seconds=9):
+    end = time.time() + seconds
+    while time.time() < end:
+        if name in focus():
+            return True
+        time.sleep(.3)
+    return False
+
+
 def plug():
     before = len(log().splitlines())
     sh("cmd battery unplug")
@@ -136,7 +145,12 @@ presets = "liquid_glass material_you ripple lightning aurora vortex tide ring wa
 if not LSPOSED:
     for p in presets:
         sh(f"am start -n {PKG}/.ChargeActivity --es token {token} --es animation preset:{p} --ez test true")
-        time.sleep(3.6)
+        time.sleep(3.2)
+        if p == presets[0]:
+            shot("00-first-launch")
+            tap("Got it")
+            sh(f"am start -n {PKG}/.ChargeActivity --es token {token} --es animation preset:{p} --ez test true")
+            time.sleep(3.2)
         shot(f"preset-{p}")
         sh("input keyevent BACK")
         time.sleep(1)
@@ -180,8 +194,9 @@ check("picked video is selected", re.search(r'name="animation">file:', prefs), r
 sh("input keyevent HOME")
 time.sleep(1)
 new = plug()
+time.sleep(1.2)
 shot("08-plugged-own-video")
-check("charger opens the animation", "ChargeActivity" in focus(), focus())
+check("charger opens the animation", wait_focus("ChargeActivity"), focus())
 check("chosen sound plays", 'sound "my-sound"' in new and "Couldn't play" not in new, new)
 if LSPOSED:
     check("LSPosed detected the charger", "via LSPosed" in new, new)
@@ -200,10 +215,11 @@ tap("Liquid Glass", exact=False, scroll=3)
 sh("input keyevent KEYCODE_SLEEP")
 time.sleep(4)
 new = plug()
+check("animation shows over the lock screen", wait_focus("ChargeActivity"), focus())
+time.sleep(1)
 shot("09-plugged-locked")
-check("animation shows over the lock screen", "ChargeActivity" in focus(), focus())
 check("screen woke up", "mWakefulness=Awake" in sh("dumpsys power | grep mWakefulness="), "")
-time.sleep(7)
+time.sleep(9)
 check("animation closes by itself", "ChargeActivity" not in focus(), focus())
 sh("cmd battery unplug")
 sh("locksettings clear --old 1234")

@@ -29,9 +29,12 @@ jobs:
           cache: gradle
       - name: Build
         run: |
+          exec > >(tee build.log) 2>&1
+          trap 'echo "::error title=Build::$(tail -n 25 build.log | sed "s/%/%25/g" | awk "{printf \"%s%%0A\", \$0}")"' ERR
           ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk HyperEffects.apk
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          sudo apt-get update -qq || true
+          sudo apt-get install -y -qq ffmpeg imagemagick
           ffmpeg -loglevel error -f lavfi -i "sine=frequency=660:duration=3" my-sound.mp3
           ffmpeg -loglevel error -f lavfi -i "testsrc2=size=720x1280:rate=30:duration=4" -pix_fmt yuv420p my-video.mp4
       - name: Allow KVM
