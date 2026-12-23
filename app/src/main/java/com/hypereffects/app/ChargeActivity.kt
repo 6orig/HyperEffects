@@ -1,0 +1,179 @@
+package com.hypereffects.app
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.hypereffects.app.core.AppLog
+import com.hypereffects.app.core.ChargeHandler
+import com.hypereffects.app.core.Prefs
+import com.hypereffects.app.core.Root
+import com.hypereffects.app.core.SoundPlayer
+import com.hypereffects.app.core.rememberBattery
+import com.hypereffects.app.ui.ChargeScene
+import com.hypereffects.app.ui.HyperTheme
+import kotlinx.coroutines.delay
+import java.lang.ref.WeakReference
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** The full-screen charging animation, shown over the lock screen or whatever is open. */
+class ChargeActivity : ComponentActivity() {
+    private var animation by mutableStateOf("")
+    private var runId by mutableIntStateOf(0)
+    private var closing by mutableStateOf(false)
+    private var isTest = false
+    private var wasOff = false
+
+    private val unplugged = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (!isTest) dismiss()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!accept(intent)) return
+        current = WeakReference(this)
+        setUpWindow()
+        registerReceiver(unplugged, IntentFilter(Intent.ACTION_POWER_DISCONNECTED))
+        setContent { HyperTheme(dark = true) { key(runId) { Content() } } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (accept(intent)) {
+            closing = false
+            runId++
+        }
+    }
+
+    /** Only launches that carry our private token are ours. */
+    private fun accept(i: Intent): Boolean {
+        if (i.getStringExtra(ChargeHandler.EXTRA_TOKEN) != Prefs.token) {
+            finish()
+            return false
+        }
+        lastCreated = SystemClock.elapsedRealtime()
+        animation = i.getStringExtra(ChargeHandler.EXTRA_ANIMATION) ?: Prefs.animation
+        isTest = i.getBooleanExtra(ChargeHandler.EXTRA_TEST, false)
+        wasOff = i.getBooleanExtra(ChargeHandler.EXTRA_WAS_OFF, false)
+        return true
+    }
+
+    private fun setUpWindow() {
+        setShowWhenLocked(true)
+        if (Prefs.wakeScreen) setTurnScreenOn(true)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        if (Prefs.lockPortrait) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        val lp = window.attributes
+        if (Prefs.overrideBrightness) lp.screenBrightness = Prefs.brightness.coerceIn(.02f, 1f)
+        if (Build.VERSION.SDK_INT >= 31 && Prefs.backdrop == "glass" && Prefs.glassBlur > 0) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            lp.blurBehindRadius = Prefs.glassBlur
+        }
+        window.attributes = lp
+    }
+
+    fun dismiss() {
+        closing = true
+    }
+
+    @Composable
+    private fun Content() {
+        val battery by rememberBattery()
+        val alpha = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            alpha.animateTo(1f, tween(Prefs.fadeMs))
+            // Something rendered, so an earlier crash was a one-off.
+            if (Prefs.crashCount in 1..2) Prefs.crashCount = 0
+            if (isTest || !Prefs.keepUntilUnplug) {
+                delay(Prefs.durationSec * 1000L)
+                dismiss()
+            }
+        }
+        LaunchedEffect(closing) {
+            if (closing) {
+                alpha.animateTo(0f, tween(Prefs.fadeMs.coerceAtMost(600)))
+                close()
+            }
+        }
+        BackHandler { dismiss() }
+
+        // Nudge the picture around when it stays up for hours, to protect OLED screens.
+        val drift by produceState(0) { while (true) { delay(60_000); value++ } }
+        val shift = if (Prefs.keepUntilUnplug && drift > 0) 6 else 0
+        Box(
+            Modifier.fillMaxSize().alpha(alpha.value)
+                .offset((sin(drift * 1.1) * shift).dp, (cos(drift * .7) * shift).dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { if (Prefs.dismiss == "tap") dismiss() },
+                        onDoubleTap = if (Prefs.dismiss == "double") ({ dismiss() }) else null,
+                    )
+                },
+        ) {
+            ChargeScene(animation, if (isTest && !battery.connected) battery.copy(plugged = 1, charging = true) else battery, withSound = Prefs.videoSound)
+        }
+    }
+
+    private fun close() {
+        if (isTest) SoundPlayer.stop()
+        if (Prefs.sleepAfter && wasOff && !isTest) {
+            ChargeHandler.worker.execute {
+                if (!Root.run("input keyevent 223").ok) AppLog.w("engine", "Turning the screen off again needs root")
+            }
+        }
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+    }
+
+    override fun onDestroy() {
+        if (current?.get() === this) {
+            current = null
+            unregisterReceiver(unplugged)
+        }
+        super.onDestroy()
+    }
+
+    companion object {
+        @Volatile var current: WeakReference<ChargeActivity>? = null
+        @Volatile var lastCreated = 0L
+    }
+}

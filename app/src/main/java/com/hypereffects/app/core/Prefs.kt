@@ -1,0 +1,285 @@
+package com.hypereffects.app.core
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.mutableStateOf
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
+
+/** Set by [com.hypereffects.app.xposed.HookEntry] when LSPosed loads the module into this app. */
+object ModuleStatus {
+    @JvmField @Volatile var active = false
+    @JvmField @Volatile var apiVersion = 0
+}
+
+/**
+ * Every user setting. Values are Compose state, so screens recompose on change, and are written
+ * through to disk. The few values the hooks need are mirrored to a world-readable file.
+ */
+object Prefs {
+    const val HOOK_FILE = "hook_config"
+
+    private var sp: SharedPreferences? = null
+    private lateinit var app: Context
+    private val registry = linkedMapOf<String, Pref<*>>()
+    private var loading = false
+
+    /** True when the hooks can read our settings through LSPosed's shared preferences. */
+    val hookConfigShared = mutableStateOf(false)
+
+    class Pref<T : Any>(val key: String, val default: T, val exported: Boolean) : ReadWriteProperty<Any?, T> {
+        private val state = mutableStateOf(default)
+        override fun getValue(thisRef: Any?, property: KProperty<*>): T = state.value
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: T) = set(value)
+
+        fun set(value: T) {
+            state.value = value
+            write(key, value)
+            if (!loading && exported) syncHooks()
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        internal fun load(sp: SharedPreferences) {
+            if (!sp.contains(key)) {
+                state.value = default
+                return
+            }
+            // A value of the wrong type (hand-edited backup) falls back to the default.
+            state.value = runCatching {
+                when (default) {
+                    is Boolean -> sp.getBoolean(key, default)
+                    is Int -> sp.getInt(key, default)
+                    is Long -> sp.getLong(key, default)
+                    is Float -> sp.getFloat(key, default)
+                    is String -> sp.getString(key, default)
+                    else -> sp.getStringSet(key, emptySet())!!.toSet()
+                } as T
+            }.getOrDefault(default)
+        }
+
+        internal fun toJson(): Any = when (val v = state.value) {
+            is Set<*> -> JSONArray(v.toList())
+            is Float -> v.toDouble()
+            else -> v
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        internal fun fromJson(o: JSONObject) {
+            if (!o.has(key)) return
+            val v: Any = when (default) {
+                is Boolean -> o.getBoolean(key)
+                is Int -> o.getInt(key)
+                is Long -> o.getLong(key)
+                is Float -> o.getDouble(key).toFloat()
+                is String -> o.getString(key)
+                else -> o.getJSONArray(key).let { a -> (0 until a.length()).map(a::getString).toSet() }
+            }
+            set(v as T)
+        }
+    }
+
+    private fun <T : Any> pref(key: String, default: T, exported: Boolean = true) =
+        Pref(key, default, exported).also { registry[key] = it }
+
+    // Main
+    var enabled by pref("enabled", true)
+    var animationsEnabled by pref("animations_enabled", true)
+    var engine by pref("engine", "auto") // auto | lsposed | service
+    var onboarded by pref("onboarded", false, exported = false)
+
+    // Animation choice
+    var animation by pref("animation", "preset:liquid_glass")
+    var separateWireless by pref("separate_wireless", false)
+    var animationWireless by pref("animation_wireless", "preset:material_you")
+    var shuffleAnimation by pref("shuffle_animation", false)
+    var favourites by pref("favourites", emptySet<String>())
+
+    // Animation look
+    var speed by pref("speed", 1f)
+    var density by pref("density", 1f)
+    var scale by pref("scale", 1f)
+    var centerY by pref("center_y", 0.46f)
+    var durationSec by pref("duration_sec", 6)
+    var keepUntilUnplug by pref("keep_until_unplug", false)
+    var fadeMs by pref("fade_ms", 450)
+    var limitFps by pref("limit_fps", false)
+    var backdrop by pref("backdrop", "tonal") // tonal | black | glass
+    var glassDim by pref("glass_dim", 0.55f)
+    var glassBlur by pref("glass_blur", 60)
+    var overrideBrightness by pref("override_brightness", false)
+    var brightness by pref("brightness", 0.8f)
+    var lockPortrait by pref("lock_portrait", true)
+    var dismiss by pref("dismiss", "tap") // tap | double | off
+    var videoFit by pref("video_fit", "crop") // crop | fit
+    var videoSound by pref("video_sound", false)
+
+    // Information shown over the animation
+    var showPercent by pref("show_percent", true)
+    var showClock by pref("show_clock", true)
+    var showSpeed by pref("show_speed", true)
+    var showWatts by pref("show_watts", true)
+    var showTemp by pref("show_temp", false)
+    var showEta by pref("show_eta", true)
+    var message by pref("message", "")
+    var textScale by pref("text_scale", 1f)
+
+    // Sounds
+    var soundConnect by pref("sound_connect", "builtin:glass")
+    var soundDisconnect by pref("sound_disconnect", "stock")
+    var soundFull by pref("sound_full", "silent")
+    var shuffleSound by pref("shuffle_sound", false)
+    var volume by pref("volume", 1f)
+    var stream by pref("stream", "media") // media | notification | system | alarm
+    var forceVolume by pref("force_volume", false)
+    var forceLevel by pref("force_level", 0.6f)
+    var fadeInMs by pref("fade_in_ms", 0)
+    var maxSoundSec by pref("max_sound_sec", 0)
+    var startAtSec by pref("start_at_sec", 0)
+    var soundDelayMs by pref("sound_delay_ms", 0)
+    var loopSound by pref("loop_sound", false)
+    var duckOthers by pref("duck_others", true)
+    var respectSilent by pref("respect_silent", true)
+    var speakLevel by pref("speak_level", false)
+    var haptic by pref("haptic", "double") // off | tick | double | rise | heartbeat | long
+    var hapticStrength by pref("haptic_strength", 0.7f)
+
+    // Stock effects
+    var muteStock by pref("mute_stock", true)
+    var muteStockVibration by pref("mute_stock_vibration", false)
+    var hideStockAnimation by pref("hide_stock_animation", true)
+    var extraKeywords by pref("extra_keywords", "")
+    var blockedHooks by pref("blocked_hooks", emptySet<String>())
+
+    // Conditions
+    var lockedMode by pref("locked_mode", "full") // full | none
+    var unlockedMode by pref("unlocked_mode", "full") // full | pill | none
+    var wakeScreen by pref("wake_screen", true)
+    var sleepAfter by pref("sleep_after", false)
+    var quietHours by pref("quiet_hours", false)
+    var quietStart by pref("quiet_start", 23 * 60)
+    var quietEnd by pref("quiet_end", 7 * 60)
+    var quietSoundOnly by pref("quiet_sound_only", true)
+    var minLevel by pref("min_level", 0)
+    var maxLevel by pref("max_level", 100)
+    var cooldownSec by pref("cooldown_sec", 0)
+    var skipInCall by pref("skip_in_call", true)
+    var skipBatterySaver by pref("skip_battery_saver", false)
+    var skipLandscape by pref("skip_landscape", false)
+
+    // Alerts
+    var limitAlert by pref("limit_alert", false)
+    var limitLevel by pref("limit_level", 80)
+    var heatAlert by pref("heat_alert", false)
+    var heatLimit by pref("heat_limit", 43)
+    var slowAlert by pref("slow_alert", false)
+
+    // App look
+    var themeMode by pref("theme_mode", "system") // system | light | dark
+    var pureBlack by pref("pure_black", false)
+    var colorSource by pref("color_source", "dynamic") // dynamic | icon | custom
+    var customHue by pref("custom_hue", 265f)
+
+    // Bookkeeping, never exported
+    var token by pref("token", "", exported = false)
+    var crashCount by pref("crash_count", 0, exported = false)
+    var systemUiBoot by pref("systemui_boot", -1, exported = false)
+    var serverBoot by pref("server_boot", -1, exported = false)
+    var rootGranted by pref("root_granted", false, exported = false)
+    var stockSoundBackup by pref("stock_sound_backup", "", exported = false)
+    var volumeBackup by pref("volume_backup", "", exported = false)
+    var lastEvent by pref("last_event", "", exported = false)
+    var lastEventAt by pref("last_event_at", 0L, exported = false)
+
+    fun init(context: Context) {
+        app = context.applicationContext
+        val p = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        sp = p
+        loading = true
+        registry.values.forEach { it.load(p) }
+        if (token.isEmpty()) token = UUID.randomUUID().toString()
+        loading = false
+        syncHooks()
+    }
+
+    private fun write(key: String, value: Any) {
+        val e = sp?.edit() ?: return
+        when (value) {
+            is Boolean -> e.putBoolean(key, value)
+            is Int -> e.putInt(key, value)
+            is Long -> e.putLong(key, value)
+            is Float -> e.putFloat(key, value)
+            is String -> e.putString(key, value)
+            is Set<*> -> e.putStringSet(key, value.map { it.toString() }.toSet())
+        }
+        e.apply()
+    }
+
+    /** Forces pending writes to disk; used where a crash may follow. */
+    fun flush() {
+        sp?.edit()?.commit()
+    }
+
+    /** True when the stock charging sound should be silenced. */
+    val shouldMuteStock: Boolean
+        get() = enabled && muteStock && (soundConnect != "stock" || shuffleSound)
+
+    /** Copies what the hooks need into the file LSPosed lets them read. */
+    @SuppressLint("WorldReadableFiles")
+    @Suppress("DEPRECATION")
+    fun syncHooks() {
+        if (!::app.isInitialized) return
+        val shared = try {
+            // Throws unless LSPosed has hooked this process and allows world-readable preferences.
+            app.getSharedPreferences(HOOK_FILE, Context.MODE_WORLD_READABLE).also { hookConfigShared.value = true }
+        } catch (_: SecurityException) {
+            hookConfigShared.value = false
+            app.getSharedPreferences(HOOK_FILE, Context.MODE_PRIVATE)
+        }
+        shared.edit()
+            .putBoolean("enabled", enabled && engine != "service")
+            .putBoolean("mute_sound", shouldMuteStock)
+            .putBoolean("mute_vibration", enabled && muteStockVibration)
+            .putBoolean("hide_animation", enabled && animationsEnabled && hideStockAnimation)
+            .putString("keywords", extraKeywords)
+            .putStringSet("blocked", if (enabled) blockedHooks else emptySet())
+            .putString("token", token)
+            .commit()
+    }
+
+    fun export(): JSONObject = JSONObject().apply {
+        put("app", "HyperEffects")
+        put("version", 1)
+        put("settings", JSONObject().apply { registry.values.filter { it.exported }.forEach { put(it.key, it.toJson()) } })
+    }
+
+    /** @throws org.json.JSONException or IllegalArgumentException if this isn't one of our backups. */
+    fun importFrom(json: JSONObject) {
+        require(json.optString("app") == "HyperEffects") { "This file isn't a HyperEffects backup" }
+        val s = json.getJSONObject("settings")
+        loading = true
+        try {
+            registry.values.filter { it.exported }.forEach { p -> runCatching { p.fromJson(s) } }
+        } finally {
+            loading = false
+        }
+        syncHooks()
+    }
+
+    fun reset() {
+        loading = true
+        try {
+            registry.values.filter { it.exported }.forEach { resetOne(it) }
+        } finally {
+            loading = false
+        }
+        syncHooks()
+    }
+
+    private fun <T : Any> resetOne(p: Pref<T>) = p.set(p.default)
+
+    val settingCount: Int get() = registry.values.count { it.exported }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HyperEffects</string>
+    <string name="module_description">Custom charging animations and sounds, with the stock ones muted.</string>
+    <string name="tile_label">Charging effects</string>
+    <string name="shortcut_preview">Preview effect</string>
+    <string name="shortcut_sound">Choose sound</string>
+    <string name="shortcut_animation">Choose animation</string>
+    <string name="shortcut_fix">Fix problems</string>
+</resources>

@@ -1,0 +1,64 @@
+name: Build APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Test and build
+        env:
+          # Optional: add these secrets to sign with your own key instead of the public one.
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          fi
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleRelease 2>&1 | tee build.log
+
+      - name: Show what went wrong
+        if: failure()
+        run: |
+          grep -E '^e: |FAILED|error:|Caused by|What went wrong|AssertionError|Exception' -A1 build.log | head -n 60 > problems.txt || true
+          # One annotation holds several lines, and annotations are readable without downloading the log.
+          split -l 12 problems.txt part.
+          for f in part.*; do
+            text=$(sed -e 's/%/%25/g' "$f" | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Build::$text"
+          done
+
+      - name: Collect the APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/HyperEffects.apk"
+          sha256sum out/HyperEffects.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/HyperEffects.apk
+          archive: false
+          if-no-files-found: error
