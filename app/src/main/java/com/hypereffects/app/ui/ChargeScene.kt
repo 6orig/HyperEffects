@@ -64,6 +64,8 @@ import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hypereffects.app.core.AppLog
 import com.hypereffects.app.core.BatteryInfo
 import com.hypereffects.app.core.MediaKind
@@ -104,13 +106,19 @@ fun PresetCanvas(
     var elapsed by remember(preset.id) { mutableLongStateOf(0L) }
     // Drops when this phone can't keep up, which thins out particles instead of stuttering.
     var quality by remember(preset.id) { mutableFloatStateOf(1f) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(preset.id, halfRate) {
         var start = 0L
         var drawn = 0L
         var last = 0L
         var frames = 0
         var slow = 0
-        while (true) withFrameNanos { now ->
+        // Previews stand still while the full-screen animation plays over them, so it gets all the speed.
+        while (true) if (startAt > 0f && !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            start = 0L
+            last = 0L
+            delay(100)
+        } else withFrameNanos { now ->
             if (start == 0L) start = now - elapsed
             if (last != 0L) {
                 frames++

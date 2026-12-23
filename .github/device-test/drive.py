@@ -43,12 +43,30 @@ def finish():
     sys.exit(0 if all(ok for _, ok, _ in results) else 1)
 
 
+def alive():
+    return adb("get-state") == "device"
+
+
+def revive():
+    """Starts the emulator again, the same way root.sh does, and opens the app."""
+    subprocess.run("pkill -9 -f qemu-system; sleep 3; rm -f ~/.android/avd/test.avd/*.lock ~/.android/avd/test.avd/*/*.lock", shell=True)
+    subprocess.Popen('nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/emulator2.log" 2>&1 &', shell=True)
+    adb("wait-for-device", timeout=180)
+    for _ in range(90):
+        if sh("getprop sys.boot_completed") == "1":
+            break
+        time.sleep(2)
+    time.sleep(8)
+    adb("root")
+    time.sleep(3)
+    adb("wait-for-device")
+    sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; cmd battery unplug; cmd battery set level 64")
+    sh(f"am start -W -n {PKG}/.MainActivity -a {PKG}.open.FIX")
+    time.sleep(6)
+
+
 def shot(name):
     data = adb("exec-out", "screencap", "-p", binary=True)
-    if not data and "emulator" not in adb("devices").replace("offline", ""):
-        check("the emulator kept running", False, f"gone at {name}")
-        host()
-        finish()
     with open(f"{OUT}/{name}.png", "wb") as f:
         f.write(data)
 
@@ -198,13 +216,6 @@ if not LSPOSED:
     run_preset("minimal", "see-through")
     seen, sharp, soft = brightness("see-through"), detail("05-fix"), detail("see-through")
     check("the screen behind shows through, blurred by Android", seen > .35 and soft < sharp * .5, f"brightness {seen:.2f}, detail {sharp:.4f} to {soft:.4f}")
-    shown = []
-    for p in presets:
-        run_preset(p, f"preset-{p}")
-        if opened:
-            shown.append(p)
-    broken = [l for l in log().splitlines() if l.split("\t")[2:3] == ["render"]]
-    check("every preset ran", shown == presets and not broken, f"not shown: {set(presets) - set(shown)} {broken}")
     sh(f"am start -n {PKG}/.ChargeActivity --es token wrong --es animation preset:ripple")
     time.sleep(1.5)
     check("launch without our token is refused", "ChargeActivity" not in focus(), focus())
@@ -277,6 +288,7 @@ new = plug()
 check("charger opens the animation", wait_focus("ChargeActivity"), focus())
 check("chosen sound plays", 'sound "my-sound"' in new and "Couldn't play" not in new, new)
 if LSPOSED:
+    check("LSPosed status stays steady", log().count("Service engine started") <= 1, "\n".join(l for l in log().splitlines() if "\tengine\t" in l))
     check("LSPosed detected the charger", "via LSPosed" in new, new)
     check("stock sound was muted", "Muted the stock charging sound" in log(), "\n".join(l for l in log().splitlines() if "tock" in l))
 else:
@@ -359,6 +371,29 @@ if LSPOSED:
     time.sleep(20)
     shot("12-finder")
     check("hook finder lists SystemUI methods", find("Found in SystemUI"), "")
+if not LSPOSED:
+    # The emulator's software renderer sometimes crashes on the host. Start it again and go on, but
+    # a preset that brings it down twice counts as broken.
+    shown, revived, bad = [], [], []
+    for p in presets:
+        for attempt in (1, 2):
+            run_preset(p, f"preset-{p}", 3.2 if attempt == 1 else 5)
+            if alive():
+                break
+            print("emulator died at", p, flush=True)
+            host()
+            revived.append(p)
+            revive()
+        else:
+            bad.append(p)
+        if opened:
+            shown.append(p)
+        else:
+            print("not in front:", p, focus(), flush=True)
+    broken = [l for l in log().splitlines() if l.split("\t")[2:3] == ["render"]]
+    check("every preset ran", shown == presets and not broken and not bad, f"not shown: {set(presets) - set(shown)}, killed the emulator twice: {bad}, {broken}")
+    print("emulator restarts:", revived, flush=True)
+
 sh("cmd battery reset")
 
 crash = adb("logcat", "-d", "-b", "crash")

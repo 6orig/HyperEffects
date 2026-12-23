@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -30,6 +31,7 @@ import com.hypereffects.app.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 data class HookReport(
     val process: String,
@@ -49,6 +51,9 @@ object Engine {
 
     /** Reports received from the hooks since the last ping, keyed by process. */
     val reports = mutableStateMapOf<String, HookReport>()
+
+    /** When each process last checked in. */
+    private val answered = ConcurrentHashMap<String, Long>()
     val scan = mutableStateOf<List<String>?>(null)
     val serviceRunning = mutableStateOf(false)
 
@@ -75,6 +80,7 @@ object Engine {
     }
 
     fun onReport(context: Context, r: HookReport) {
+        answered[r.process] = SystemClock.elapsedRealtime()
         reports[r.process] = r
         val boot = bootCount(context)
         if (r.process == SYSTEM_UI) Prefs.systemUiBoot = boot else Prefs.serverBoot = boot
@@ -89,13 +95,14 @@ object Engine {
 
     /** Asks both hooks to check in, and forgets whichever doesn't answer. */
     suspend fun ping(context: Context) = withContext(Dispatchers.Default) {
-        val old = reports.toMap()
+        val asked = SystemClock.elapsedRealtime()
+        fun silent() = listOf(SYSTEM_UI, SERVER).filter { (answered[it] ?: -1) < asked }
         context.sendBroadcast(Intent(ACTION_PING).addFlags(Intent.FLAG_RECEIVER_FOREGROUND))
         for (i in 0 until 20) {
-            if (reports.size == 2 && reports.none { (k, r) -> old[k] === r }) break
+            if (silent().isEmpty()) break
             delay(100)
         }
-        old.forEach { (k, r) -> if (reports[k] === r) reports.remove(k) }
+        silent().forEach { reports.remove(it) }
         if (SYSTEM_UI !in reports) Prefs.systemUiBoot = -1
         if (SERVER !in reports) Prefs.serverBoot = -1
         sync(context)
