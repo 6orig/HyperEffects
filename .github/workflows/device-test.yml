@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [plain, lsposed]
+        mode: [base, noblur, nofilm, plainest, noopening, swangle]
     name: ${{ matrix.mode }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -51,9 +51,9 @@ jobs:
           avd-name: test
           ram-size: 4096M
           disk-size: 8G
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu ${{ matrix.mode == 'swangle' && 'swangle_indirect' || 'swiftshader_indirect' }} -camera-back none
           disable-animations: false
-          script: bash .github/device-test/run.sh ${{ matrix.mode }}
+          script: EXP=${{ matrix.mode }} bash .github/device-test/run.sh ${{ matrix.mode }}
       - name: Publish results
         if: always()
         env:
