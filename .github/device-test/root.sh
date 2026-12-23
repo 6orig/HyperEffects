@@ -28,13 +28,22 @@ adb install -r "$work/rootAVD/Magisk.zip.apk" 2>/dev/null || { cp "$work/rootAVD
 adb shell 'magisk -v; magisk --path'
 adb shell "magisk --sqlite \"REPLACE INTO settings (key,value) VALUES('zygisk',1)\""
 restart
+# The Magisk app would normally copy its helpers here on first launch
+mkdir "$work/m" && (cd "$work/m" && unzip -q "$work/rootAVD/Magisk.zip")
+bin="$work/databin" && mkdir "$bin"
+for f in "$work"/m/lib/x86_64/lib*.so; do n=$(basename "$f" .so); cp "$f" "$bin/${n#lib}"; done
+[ -f "$work/m/lib/x86/libmagisk32.so" ] && cp "$work/m/lib/x86/libmagisk32.so" "$bin/magisk32"
+cp "$work"/m/assets/*.sh "$work/m/assets/stub.apk" "$bin/"
+[ -d "$work/m/assets/chromeos" ] && cp -r "$work/m/assets/chromeos" "$bin/"
+adb push "$bin" /data/local/tmp/databin
+adb shell 'mkdir -p /data/adb/magisk && cp -r /data/local/tmp/databin/* /data/adb/magisk/ && chmod -R 755 /data/adb/magisk && chown -R 0:0 /data/adb/magisk && ls /data/adb/magisk'
 adb push "$work/lsposed.zip" /data/local/tmp/lsposed.zip
 adb shell 'magisk --install-module /data/local/tmp/lsposed.zip'
 restart
 adb install -r HyperEffects.apk
 sleep 5
 apk=$(adb shell pm path com.hypereffects.app | head -1 | sed 's/package://' | tr -d '\r')
-adb shell 'ls -la /data/adb/lspd /data/adb/lspd/config; which sqlite3'
+adb shell 'ls -la /data/adb/lspd /data/adb/lspd/config; which sqlite3' || true
 db=/data/adb/lspd/config/modules_config.db
 adb shell "sqlite3 $db \".schema\""
 adb shell "sqlite3 $db \"INSERT OR REPLACE INTO modules (module_pkg_name, apk_path, enabled) VALUES ('com.hypereffects.app', '$apk', 1);
