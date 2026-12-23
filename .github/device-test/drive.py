@@ -370,13 +370,21 @@ if LSPOSED:
 sh(f"am start -W -n {PKG}/.MainActivity")
 time.sleep(1.5)
 tap("Settings")
-for _ in range(4):
+for _ in range(6):  # the pill was on; go back to full screen, which leaves the default or "full" in the settings
+    if '"unlocked_mode">pill' not in sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml"):
+        break
     sh("input swipe 270 400 270 1000 150")  # the page remembers where it was scrolled to
-    time.sleep(.5)
-wide = [n for n in nodes() if n.get("text") == "Full screen"]  # the pill was on; the second one is for an unlocked phone
-if wide:
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", wide[-1].get("bounds")))
-    sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    time.sleep(1.5)
+    wide = [n for n in nodes() if n.get("text") == "Full screen"]  # the second one is for an unlocked phone
+    if len(wide) > 1:
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", wide[-1].get("bounds")))
+        sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        time.sleep(1.5)
+    else:
+        print("looking for the switch:", [n.get("text") for n in nodes() if n.get("text")][:12], flush=True)
+        tap("Settings")
+else:
+    shot("12-pill-switch")
 tap("Home")
 tap("Make your own animation", scroll=4)
 wait_find("Blank page")
@@ -410,7 +418,7 @@ sh("input keyevent HOME")
 time.sleep(1)
 new = plug()
 check("the user's own animation plays", wait_focus("ChargeActivity") and 'animation "My animation"' in new, new)
-time.sleep(1)
+time.sleep(3)
 shot("16-own-animation")
 sh("cmd battery unplug")
 time.sleep(2)
