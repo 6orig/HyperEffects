@@ -100,6 +100,8 @@ def tap(label, exact=True, scroll=0):
 def page(action):
     sh(f"am start -W -n {PKG}/.MainActivity -a {PKG}.open.{action}")
     time.sleep(2.5)
+    if find("Wait"):  # a launcher that stopped responding covers the app
+        tap("Wait")
 
 
 def log():
@@ -465,6 +467,45 @@ if not LSPOSED:
     size = re.search(r'name="scale" value="([\d.]+)"', sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml"))
     check("the size slider shrinks the animation", size and float(size.group(1)) < .6, size and size.group(1))
     run_preset("liquid_glass", "18-size-small", 4)
+
+if not LSPOSED:
+    # TempDes: a simulated hot battery and then a cold one must open the animation
+    sh(f"am force-stop {PKG}")
+    sh("cmd battery unplug; cmd battery set temp 250")
+    page("SOUND")
+    tap("TempDes")
+    tap("Play an animation when the phone is too cold or too hot")
+    time.sleep(2)
+    shot("20-tempdes")
+    for name, temp in (("hot", 470), ("cold", 30)):
+        sh("input keyevent HOME")
+        time.sleep(1)
+        sh(f"cmd battery set temp {temp}")
+        check(f"a {name} battery opens its animation", wait_focus("TempActivity"), focus())
+        time.sleep(2)
+        shot(f"21-temp-{name}")
+        sh("input keyevent BACK")
+        time.sleep(1)
+    sh("cmd battery set temp 250")
+    page("SOUND")
+    tap("TempDes")
+    tap("Build mode", scroll=5)
+    time.sleep(1)
+    shot("22-build-mode")
+    check("build mode opens", find("Make your own temperature design"), "")
+    sh("input keyevent BACK")
+
+    # The five app designs
+    page("SOUND")
+    for key, label in (("glass", "Liquid Glass"), ("oneui", "One UI"), ("miuix", "HyperOS (MiuiX)"), ("nothing", "Nothing OS"), ("material", "Material You")):
+        tap("Settings")
+        tap(label, scroll=10)
+        chosen = re.search(r'name="ui_style">([^<]*)', sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml"))
+        check(f"the {label} design can be chosen", chosen and chosen.group(1) == key, chosen and chosen.group(1))
+        shot(f"23-{key}-settings")
+        tap("Home")
+        time.sleep(1)
+        shot(f"23-{key}-home")
 
 sh("cmd battery reset")
 
