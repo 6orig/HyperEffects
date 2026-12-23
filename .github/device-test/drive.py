@@ -286,7 +286,9 @@ new = plug()
 check("charger opens the animation", wait_focus("ChargeActivity"), focus())
 check("chosen sound plays", 'sound "my-sound"' in new and "Couldn't play" not in new, new)
 if LSPOSED:
-    check("LSPosed status stays steady", log().count("Service engine started") <= 1, "\n".join(l for l in log().splitlines() if "\tengine\t" in l))
+    # The service may start and stop while the app and the hooks are still finding each other.
+    late = log().split("Added sound", 1)[-1]
+    check("LSPosed status stays steady", "Service engine started" not in late, "\n".join(l for l in log().splitlines() if "\tengine\t" in l))
     check("LSPosed detected the charger", "via LSPosed" in new, new)
     check("stock sound was muted", wait_log("Muted the stock charging sound"), "\n".join(l for l in log().splitlines() if "tock" in l))
 else:

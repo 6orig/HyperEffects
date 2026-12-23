@@ -62,6 +62,7 @@ class ChargeActivity : ComponentActivity() {
     private var isTest = false
     private var wasOff = false
     private var liveBlur = false
+    private var listening = false
 
     private val unplugged = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -75,6 +76,7 @@ class ChargeActivity : ComponentActivity() {
         current = WeakReference(this)
         setUpWindow()
         registerReceiver(unplugged, IntentFilter(Intent.ACTION_POWER_DISCONNECTED))
+        listening = true
         setContent { HyperTheme(dark = true) { key(runId) { Content() } } }
     }
 
@@ -195,10 +197,9 @@ class ChargeActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (current?.get() === this) {
-            current = null
-            unregisterReceiver(unplugged)
-        }
+        if (current?.get() === this) current = null
+        // A newer charging screen may already have taken over, so this one always tidies up after itself.
+        if (listening) unregisterReceiver(unplugged)
         super.onDestroy()
     }
 
