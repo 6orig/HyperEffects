@@ -64,7 +64,7 @@ def find(label, exact=True):
 def tap(label, exact=True, scroll=0):
     for i in range(scroll + 1):
         at = find(label, exact)
-        if at and at[1] < 2150:
+        if at and at[1] < 1060:
             sh(f"input tap {at[0]} {at[1]}")
             time.sleep(1.2)
             return True
@@ -73,7 +73,7 @@ def tap(label, exact=True, scroll=0):
             time.sleep(1.2)
             return True
         if i < scroll:
-            sh("input swipe 540 1600 540 800 400")
+            sh("input swipe 270 800 270 400 400")
             time.sleep(.8)
     print("not found:", label)
     return False
@@ -115,12 +115,17 @@ adb("root")
 time.sleep(3)
 adb("wait-for-device")
 sh("settings put global window_animation_scale 0")
+sh("wm size 540x1200; wm density 210")  # software rendering is slow at full size
 sh("cmd battery unplug; cmd battery set level 64")
 sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
 sh(f"dumpsys deviceidle whitelist +{PKG}")
 adb("logcat", "-c")
+sh(f"am start -W -n {PKG}/.MainActivity")
+time.sleep(3)
+sh(f"am force-stop {PKG}")
+sh(f"sed -i 's|</map>|<int name=\"duration_sec\" value=\"12\" /></map>|; s|<map />|<map><int name=\"duration_sec\" value=\"12\" /></map>|' /data/data/{PKG}/shared_prefs/settings.xml")
 
 sh(f"am start -W -n {PKG}/.MainActivity")
 time.sleep(6)
@@ -146,11 +151,6 @@ if not LSPOSED:
     for p in presets:
         sh(f"am start -n {PKG}/.ChargeActivity --es token {token} --es animation preset:{p} --ez test true")
         time.sleep(3.2)
-        if p == presets[0]:
-            shot("00-first-launch")
-            tap("Got it")
-            sh(f"am start -n {PKG}/.ChargeActivity --es token {token} --es animation preset:{p} --ez test true")
-            time.sleep(3.2)
         shot(f"preset-{p}")
         sh("input keyevent BACK")
         time.sleep(1)
@@ -167,16 +167,46 @@ sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdc
 sh("content call --uri content://media --method scan_volume --arg external_primary", timeout=30)
 
 
+def wait_find(label, seconds=20):
+    end = time.time() + seconds
+    while time.time() < end:
+        if find(label):
+            return True
+        time.sleep(1)
+    return False
+
+
 def pick(button, name):
     tap(button)
-    time.sleep(3)
+    wait_find("Show roots")
     if not find(name):
         tap("Show roots")
+        time.sleep(1)
         tap("Downloads")
-        time.sleep(2)
+    wait_find(name)
     shot(f"picker-{name}")
     tap(name)
-    time.sleep(4)
+    time.sleep(5)
+
+
+def saturation():
+    """How colourful the screen is, 0 to 1. The test video is colour bars, everything else is muted."""
+    shot("_tmp")
+    p = subprocess.run(["convert", f"{OUT}/_tmp.png", "-gravity", "north", "-crop", "100%x35%+0+0", "+repage", "-colorspace", "HSL", "-channel", "G", "-separate", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
+    return float(p.stdout or 0)
+
+
+def watch(name, seconds=16):
+    """Takes a series of screenshots, returns the most colourful one's score."""
+    best, i, end = 0, 0, time.time() + seconds
+    while time.time() < end:
+        s = saturation()
+        print(f"  {name} {i}: saturation {s:.2f}", flush=True)
+        os.replace(f"{OUT}/_tmp.png", f"{OUT}/{name}-{i}.png")
+        i += 1
+        best = max(best, s)
+        time.sleep(1)
+    return best
 
 
 page("SOUND")
@@ -194,8 +224,6 @@ check("picked video is selected", re.search(r'name="animation">file:', prefs), r
 sh("input keyevent HOME")
 time.sleep(1)
 new = plug()
-time.sleep(1.2)
-shot("08-plugged-own-video")
 check("charger opens the animation", wait_focus("ChargeActivity"), focus())
 check("chosen sound plays", 'sound "my-sound"' in new and "Couldn't play" not in new, new)
 if LSPOSED:
@@ -203,30 +231,32 @@ if LSPOSED:
     check("stock sound was muted", "Muted the stock charging sound" in log(), "\n".join(l for l in log().splitlines() if "tock" in l))
 else:
     check("service detected the charger", "via service" in new, new)
+colour = watch("08-own-video", 9)
+check("own video is visible", colour > .6, f"saturation {colour:.2f}")
 players = sh("dumpsys audio | grep -E 'usage=|u/pid' | tail -20")
 sh("cmd battery unplug")
 time.sleep(2)
 check("unplugging closes the animation", "ChargeActivity" not in focus(), focus())
 
-# Back to a preset, then the charger with the screen off and locked
+# The charger with the screen off and locked, still with the video so it is easy to recognise
 sh("locksettings set-pin 1234")
-page("ANIMATION")
-tap("Liquid Glass", exact=False, scroll=3)
 sh("input keyevent KEYCODE_SLEEP")
 time.sleep(4)
 new = plug()
 check("animation shows over the lock screen", wait_focus("ChargeActivity"), focus())
-time.sleep(1)
-shot("09-plugged-locked")
+colour = watch("09-locked", 9)
+check("animation is drawn over the lock screen", colour > .6, f"saturation {colour:.2f}")
 check("screen woke up", "mWakefulness=Awake" in sh("dumpsys power | grep mWakefulness="), "")
-time.sleep(9)
+time.sleep(8)
 check("animation closes by itself", "ChargeActivity" not in focus(), focus())
 sh("cmd battery unplug")
 sh("locksettings clear --old 1234")
 sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 time.sleep(2)
 
-# The pill
+# Back to a preset for the pill
+page("ANIMATION")
+tap("Liquid Glass", exact=False, scroll=3)
 sh(f"am start -W -n {PKG}/.MainActivity")
 time.sleep(1.5)
 tap("Settings")
@@ -243,7 +273,7 @@ time.sleep(1)
 sh(f"am start -W -n {PKG}/.MainActivity")
 time.sleep(1.5)
 tap("Home")
-sh("input swipe 540 800 540 2000 200")
+sh("input swipe 270 400 270 1000 200")
 time.sleep(1)
 tap("Charging mode")
 sh("input keyevent HOME")

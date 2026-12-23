@@ -97,9 +97,12 @@ class ChargeActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
+            // Hiding the navigation bar makes Android cover the animation with a "Viewing full screen" note.
+            hide(if (Prefs.hideNavBar) WindowInsetsCompat.Type.systemBars() else WindowInsetsCompat.Type.statusBars())
+            isAppearanceLightNavigationBars = false
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         if (Prefs.lockPortrait) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         val lp = window.attributes
         if (Prefs.overrideBrightness) lp.screenBrightness = Prefs.brightness.coerceIn(.02f, 1f)

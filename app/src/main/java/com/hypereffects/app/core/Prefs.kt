@@ -113,6 +113,7 @@ object Prefs {
     var overrideBrightness by pref("override_brightness", false)
     var brightness by pref("brightness", 0.8f)
     var lockPortrait by pref("lock_portrait", true)
+    var hideNavBar by pref("hide_nav_bar", false)
     var dismiss by pref("dismiss", "tap") // tap | double | off
     var videoFit by pref("video_fit", "crop") // crop | fit
     var videoSound by pref("video_sound", false)

@@ -269,6 +269,7 @@ fun LookScreen(back: () -> Unit) {
                 SwitchRow("Set brightness", Prefs.overrideBrightness, "Only while the animation shows") { Prefs.overrideBrightness = it }
                 if (Prefs.overrideBrightness) SliderRow("Brightness", Prefs.brightness, .02f..1f, ::percent) { Prefs.brightness = it }
                 SwitchRow("Always upright", Prefs.lockPortrait, "Don't rotate with the phone") { Prefs.lockPortrait = it }
+                SwitchRow("Hide the navigation bar", Prefs.hideNavBar, "Android may cover the animation with a note until you tap Got it") { Prefs.hideNavBar = it }
             }
         }
         item {

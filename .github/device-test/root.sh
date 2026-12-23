@@ -22,7 +22,12 @@ work=$(mktemp -d)
 git clone --depth 1 https://gitlab.com/newbit/rootAVD.git "$work/rootAVD" || git clone --depth 1 https://github.com/newbit1/rootAVD.git "$work/rootAVD"
 curl -fsSL -o "$work/rootAVD/Magisk.zip" "$MAGISK"
 curl -fsSL -o "$work/lsposed.zip" "$LSPOSED"
-(cd "$work/rootAVD" && yes 1 | timeout 300 ./rootAVD.sh "$IMAGE" || true)
+boot
+for i in 1 2 3; do
+  (cd "$work/rootAVD" && yes 1 | timeout 300 ./rootAVD.sh "$IMAGE" || true) 2>&1 | tee "$work/avd.log"
+  grep -q 'repacking back to ramdisk' "$work/avd.log" && break
+  sleep 10
+done
 restart
 adb install -r "$work/rootAVD/Magisk.zip.apk" 2>/dev/null || { cp "$work/rootAVD/Magisk.zip" "$work/Magisk.apk"; adb install -r "$work/Magisk.apk"; }
 adb shell 'magisk -v; magisk --path'
