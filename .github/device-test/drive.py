@@ -43,30 +43,12 @@ def finish():
     sys.exit(0 if all(ok for _, ok, _ in results) else 1)
 
 
-def alive():
-    return adb("get-state") == "device"
-
-
-def revive():
-    """Starts the emulator again, the same way root.sh does, and opens the app."""
-    subprocess.run("pkill -9 -f qemu-system; sleep 3; rm -f ~/.android/avd/test.avd/*.lock ~/.android/avd/test.avd/*/*.lock", shell=True)
-    subprocess.Popen('nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/emulator2.log" 2>&1 &', shell=True)
-    adb("wait-for-device", timeout=180)
-    for _ in range(90):
-        if sh("getprop sys.boot_completed") == "1":
-            break
-        time.sleep(2)
-    time.sleep(8)
-    adb("root")
-    time.sleep(3)
-    adb("wait-for-device")
-    sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; cmd battery unplug; cmd battery set level 64")
-    sh(f"am start -W -n {PKG}/.MainActivity -a {PKG}.open.FIX")
-    time.sleep(6)
-
-
 def shot(name):
     data = adb("exec-out", "screencap", "-p", binary=True)
+    if not data and adb("get-state") != "device":
+        check("the emulator kept running", False, f"gone at {name}")
+        host()
+        finish()
     with open(f"{OUT}/{name}.png", "wb") as f:
         f.write(data)
 
@@ -124,6 +106,15 @@ def log():
     return sh(f"cat /data/data/{PKG}/files/log.tsv")
 
 
+def wait_log(text, seconds=8):
+    end = time.time() + seconds
+    while time.time() < end:
+        if text in log():
+            return True
+        time.sleep(.5)
+    return False
+
+
 def focus():
     return sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
 
@@ -169,30 +160,228 @@ time.sleep(6)
 shot("01-home")
 check("app opens", PKG in focus(), focus())
 
-
-EXP = os.environ["EXP"]
-def pref(kind, k, v): return f'<{kind} name="{k}" value="{v}" />' if kind != "string" else f'<string name="{k}">{v}</string>'
-extra = ""
-if EXP in ("nofilm", "plainest"): extra = pref("float", "motion_blur", "0.0") + pref("boolean", "app_motion_blur", "false")
-if EXP in ("noopening",): extra = pref("boolean", "opening", "false")
-if EXP in ("noblur", "plainest"): sh("settings put global disable_window_blurs 1")
-sh(f"am force-stop {PKG}")
-sh(f"sed -i 's|</map>|{extra}</map>|' /data/data/{PKG}/shared_prefs/settings.xml")
-print(sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml"))
+for name, action in (("02-animation", "ANIMATION"), ("03-sound", "SOUND")):
+    page(action)
+    time.sleep(2.5)
+    shot(name)
+tap("Settings")
+time.sleep(1)
+shot("04-settings")
 page("FIX")
-token = re.search(r'name="token">([^<]+)<', sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml")).group(1)
+time.sleep(4)
+shot("05-fix")
+
+# Every preset, full screen
+token = re.search(r'name="token">([^<]+)<', sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml"))
+token = token.group(1) if token else ""
+check("private token exists", token)
 presets = re.findall(r'Preset\("([a-z_]+)"', open("app/src/main/java/com/hypereffects/app/render/Presets.kt").read())
-n, t0, died = 0, time.time(), []
-for p in presets:
+
+
+def brightness(name):
+    """Mean brightness, 0 to 1, of the strip above the clock, where presets draw next to nothing."""
+    p = subprocess.run(["convert", f"{OUT}/{name}.png", "-crop", "100%x5%+0+30", "+repage", "-colorspace", "gray", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
+    return float(p.stdout or 0)
+
+
+def detail(name):
+    """How much sharp detail there is in the lower half, where the app's rows show through."""
+    p = subprocess.run(["convert", f"{OUT}/{name}.png", "-crop", "100%x18%+0+700", "+repage", "-colorspace", "gray", "-statistic", "StandardDeviation", "3x3", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
+    return float(p.stdout or 0)
+
+
+def run_preset(p, name, wait=3.2):
     sh(f"am start -n {PKG}/.ChargeActivity --es token {token} --es animation preset:{p} --ez test true")
-    time.sleep(4)
+    global opened
+    time.sleep(wait)
+    opened = "ChargeActivity" in focus()
+    shot(name)
     sh("input keyevent BACK")
-    time.sleep(1.2)
-    n += 1
-    if not alive():
-        died.append((p, round(time.time() - t0)))
-        revive()
-        if len(died) >= 4: break
-check(EXP, not died, f"{n} presets, {died}, {round(time.time() - t0)} s")
-host()
+    time.sleep(1)
+
+
+if not LSPOSED:
+    check("there are 36 presets", len(presets) == 36, len(presets))
+    print("surface blur:", sh("getprop ro.surface_flinger.supports_background_blur"), sh("dumpsys window | grep -i blur"), flush=True)
+    # The app is light and the animation dark, so a bright strip means the app shows through.
+    run_preset("minimal", "see-through")
+    seen, sharp, soft = brightness("see-through"), detail("05-fix"), detail("see-through")
+    check("the screen behind shows through, blurred by Android", seen > .35 and soft < sharp * .5, f"brightness {seen:.2f}, detail {sharp:.4f} to {soft:.4f}")
+    sh(f"am start -n {PKG}/.ChargeActivity --es token wrong --es animation preset:ripple")
+    time.sleep(1.5)
+    check("launch without our token is refused", "ChargeActivity" not in focus(), focus())
+
+# Pick a real sound and a real video through Android's file picker
+for f in ("my-sound.mp3", "my-video.mp4"):
+    if os.path.exists(f):
+        adb("push", f, f"/sdcard/Download/{f}")
+sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download")
+sh("content call --uri content://media --method scan_volume --arg external_primary", timeout=30)
+
+
+def wait_find(label, seconds=20):
+    end = time.time() + seconds
+    while time.time() < end:
+        if find(label):
+            return True
+        time.sleep(1)
+    return False
+
+
+def pick(button, name):
+    tap(button)
+    wait_find("Show roots")
+    if not find(name):
+        tap("Show roots")
+        time.sleep(1)
+        tap("Downloads")
+    wait_find(name)
+    shot(f"picker-{name}")
+    tap(name)
+    time.sleep(5)
+
+
+def saturation():
+    """How colourful the screen is, 0 to 1. The test video is colour bars, everything else is muted."""
+    shot("_tmp")
+    p = subprocess.run(["convert", f"{OUT}/_tmp.png", "-gravity", "north", "-crop", "100%x35%+0+0", "+repage", "-colorspace", "HSL", "-channel", "G", "-separate", "-format", "%[fx:mean]", "info:"], capture_output=True, text=True)
+    return float(p.stdout or 0)
+
+
+def watch(name, seconds=16):
+    """Takes a series of screenshots, returns the most colourful one's score."""
+    best, i, end = 0, 0, time.time() + seconds
+    while time.time() < end:
+        s = saturation()
+        print(f"  {name} {i}: saturation {s:.2f}", flush=True)
+        os.replace(f"{OUT}/_tmp.png", f"{OUT}/{name}-{i}.png")
+        i += 1
+        best = max(best, s)
+        time.sleep(1)
+    return best
+
+
+page("SOUND")
+pick("Choose sound", "my-sound.mp3")
+shot("06-sound-chosen")
+prefs = sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml")
+check("picked sound is selected", re.search(r'name="sound_connect">file:', prefs), re.findall(r'"sound_connect">[^<]*', prefs))
+page("ANIMATION")
+pick("Use my own video or animation", "my-video.mp4")
+shot("07-video-chosen")
+prefs = sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml")
+check("picked video is selected", re.search(r'name="animation">file:', prefs), re.findall(r'"animation">[^<]*', prefs))
+
+# The charger, with the phone unlocked and in another app
+sh("input keyevent HOME")
+time.sleep(1)
+new = plug()
+check("charger opens the animation", wait_focus("ChargeActivity"), focus())
+check("chosen sound plays", 'sound "my-sound"' in new and "Couldn't play" not in new, new)
+if LSPOSED:
+    check("LSPosed status stays steady", log().count("Service engine started") <= 1, "\n".join(l for l in log().splitlines() if "\tengine\t" in l))
+    check("LSPosed detected the charger", "via LSPosed" in new, new)
+    check("stock sound was muted", wait_log("Muted the stock charging sound"), "\n".join(l for l in log().splitlines() if "tock" in l))
+else:
+    check("service detected the charger", "via service" in new, new)
+colour = watch("08-own-video", 9)
+check("own video is visible", colour > .6, f"saturation {colour:.2f}")
+players = sh("dumpsys audio | grep -E 'usage=|u/pid' | tail -20")
+sh("cmd battery unplug")
+time.sleep(2)
+check("unplugging closes the animation", "ChargeActivity" not in focus(), focus())
+
+# The charger with the screen off and locked, still with the video so it is easy to recognise
+sh("locksettings set-pin 1234")
+sh("input keyevent KEYCODE_SLEEP")
+time.sleep(4)
+new = plug()
+check("animation shows over the lock screen", wait_focus("ChargeActivity"), focus())
+colour = watch("09-locked", 9)
+check("animation is drawn over the lock screen", colour > .6, f"saturation {colour:.2f}")
+check("screen woke up", "mWakefulness=Awake" in sh("dumpsys power | grep mWakefulness="), "")
+time.sleep(8)
+check("animation closes by itself", "ChargeActivity" not in focus(), focus())
+sh("cmd battery unplug")
+sh("locksettings clear --old 1234")
+sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+time.sleep(2)
+
+# Back to a preset for the pill
+page("ANIMATION")
+tap("Liquid Glass", exact=False, scroll=3)
+sh(f"am start -W -n {PKG}/.MainActivity")
+time.sleep(1.5)
+tap("Settings")
+tap("Small pill", scroll=2)
+sh("input keyevent HOME")
+time.sleep(1)
+plug()
+shot("10-pill")
+check("pill floats over other apps", "HyperEffects pill" in sh("dumpsys window windows"), "")
+sh("cmd battery unplug")
+time.sleep(1)
+
+# Off means off
+sh(f"am start -W -n {PKG}/.MainActivity")
+time.sleep(1.5)
+tap("Home")
+sh("input swipe 270 400 270 1000 200")
+time.sleep(1)
+tap("Charging mode")
+sh("input keyevent HOME")
+new = plug()
+check("nothing happens when charging mode is off", "ChargeActivity" not in focus() and "animation" not in new, new)
+tail = log()
+sh(f"am start -W -n {PKG}/.MainActivity")
+time.sleep(1.5)
+tap("Charging mode")
+page("FIX")
+time.sleep(5)
+shot("11-fix")
+if LSPOSED:
+    uid = re.search(r"uid:(\d+)", sh(f"pm list packages -U {PKG}")).group(1)
+    sh(f"magisk --sqlite \"REPLACE INTO policies (uid,policy,until,logging,notification) VALUES({uid},2,0,1,0)\"")
+    tap("Ask for root")
+    time.sleep(5)
+    check("root is granted through Magisk", "Root access granted" in log(), "\n".join(l for l in log().splitlines() if "root" in l))
+    shot("11-root")
+    # Like a phone whose Android can't blur windows: root has to do it.
+    page("SOUND")
+    shot("sharp")
+    sh("settings put global disable_window_blurs 1")
+    time.sleep(1)
+    run_preset("minimal", "root-blur", 5)
+    run_preset("liquid_metal", "root-blur-metal", 5)
+    off = "mBlurEnabled=false" in sh("dumpsys window | grep mBlurEnabled")
+    sh("settings put global disable_window_blurs 0")
+    sharp, soft = detail("sharp"), detail("root-blur")
+    check("root blurs the background when Android can't", off and brightness("root-blur") > .35 and soft < sharp * .5, f"Android blur off: {off}, brightness {brightness('root-blur'):.2f}, detail {sharp:.4f} to {soft:.4f}; {[l for l in log().splitlines() if 'blur' in l][-2:]}")
+    tap("Settings")
+    tap("Hook finder", scroll=8)
+    time.sleep(20)
+    shot("12-finder")
+    check("hook finder lists SystemUI methods", find("Found in SystemUI"), "")
+if not LSPOSED:
+    shown = []
+    for p in presets:
+        run_preset(p, f"preset-{p}")
+        if opened:
+            shown.append(p)
+    broken = [l for l in log().splitlines() if l.split("\t")[2:3] == ["render"]]
+    check("every preset ran", shown == presets and not broken, f"not shown: {set(presets) - set(shown)} {broken}")
+
+sh("cmd battery reset")
+
+crash = adb("logcat", "-d", "-b", "crash")
+check("no crashes", crash != "TIMEOUT" and "not found" not in crash and PKG not in crash and "systemui" not in crash, crash[:1500])
+with open(f"{OUT}/app-log.txt", "w") as f:
+    f.write(log())
+if LSPOSED:
+    with open(f"{OUT}/lsposed.txt", "w") as f:
+        f.write(sh("cat /data/adb/lspd/log/modules_*.log | tail -c 60000"))
+with open(f"{OUT}/logcat.txt", "w") as f:
+    f.write(adb("logcat", "-d", timeout=120)[-1_500_000:])
+with open(f"{OUT}/players.txt", "w") as f:
+    f.write(players)
 finish()

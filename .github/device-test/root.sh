@@ -15,7 +15,7 @@ restart() {
   sleep 3
   adb emu kill || true
   sleep 12
-  nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+  nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle_indirect -camera-back none > "$RUNNER_TEMP/emulator.log" 2>&1 &
   boot
   adb root; sleep 3; adb wait-for-device
 }
