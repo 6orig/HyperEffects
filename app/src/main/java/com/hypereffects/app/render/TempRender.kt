@@ -28,10 +28,10 @@ import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.sin
 
-private const val TAU = (PI * 2).toFloat()
+private const val TEMP_TAU = (PI * 2).toFloat()
 
 /** A repeatable random number in 0..1. */
-private fun rnd(i: Int, k: Int): Float {
+private fun tempRnd(i: Int, k: Int): Float {
     val v = sin(i * 127.1f + k * 311.7f) * 43758.547f
     return v - floor(v)
 }
@@ -81,7 +81,7 @@ private fun DrawScope.branch(from: Offset, angle: Float, length: Float, width: F
     for (k in 1..2) {
         val at = Offset(from.x + (to.x - from.x) * k / 3f, from.y + (to.y - from.y) * k / 3f)
         for (side in intArrayOf(-1, 1)) {
-            branch(at, angle + side * (.7f + .3f * rnd(seed, k)), length * .42f, width * .6f, depth - 1, seed * 3 + k, c)
+            branch(at, angle + side * (.7f + .3f * tempRnd(seed, k)), length * .42f, width * .6f, depth - 1, seed * 3 + k, c)
         }
     }
 }
@@ -93,29 +93,29 @@ private fun DrawScope.edge(d: TempDesign, t: Float, grow: Float, u: Float, main:
     when (d.edge) {
         TempEdge.NONE, TempEdge.GLOW -> Unit
         TempEdge.FROST -> for (i in 0 until count) {
-            val along = (i + rnd(i, 1)) / count * 2 * (w + h)
+            val along = (i + tempRnd(i, 1)) / count * 2 * (w + h)
             val (from, angle) = when {
-                along < w -> Offset(along, 0f) to TAU / 4
-                along < w + h -> Offset(w, along - w) to TAU / 2
-                along < 2 * w + h -> Offset(along - w - h, h) to -TAU / 4
+                along < w -> Offset(along, 0f) to TEMP_TAU / 4
+                along < w + h -> Offset(w, along - w) to TEMP_TAU / 2
+                along < 2 * w + h -> Offset(along - w - h, h) to -TEMP_TAU / 4
                 else -> Offset(0f, along - 2 * w - h) to 0f
             }
-            branch(from, angle + (rnd(i, 2) - .5f), (50 + 60 * rnd(i, 3)) * u * d.size * grow, 3f * u, 2, i + 1, main.copy(alpha = .75f))
+            branch(from, angle + (tempRnd(i, 2) - .5f), (50 + 60 * tempRnd(i, 3)) * u * d.size * grow, 3f * u, 2, i + 1, main.copy(alpha = .75f))
         }
         TempEdge.ICICLES -> {
             val n = count + 4
             for (i in 0 until n) {
                 val wide = w / n
-                val long = (30 + 110 * rnd(i, 4)) * u * d.size * grow
+                val long = (30 + 110 * tempRnd(i, 4)) * u * d.size * grow
                 val path = Path().apply {
                     moveTo(i * wide - wide * .2f, 0f)
                     lineTo(i * wide + wide * 1.2f, 0f)
-                    lineTo(i * wide + wide * (.3f + .4f * rnd(i, 5)), long)
+                    lineTo(i * wide + wide * (.3f + .4f * tempRnd(i, 5)), long)
                     close()
                 }
                 drawPath(path, Brush.verticalGradient(listOf(main.copy(alpha = .9f), accent.copy(alpha = .5f)), 0f, long + 1f))
                 // A drip that forms at the tip and falls.
-                val f = (t * .35f + rnd(i, 6)) % 1f
+                val f = (t * .35f + tempRnd(i, 6)) % 1f
                 if (i % 3 == 0) drawCircle(main.copy(alpha = 1 - f), 3.5f * u, Offset(i * wide + wide * .5f, long + f * f * h * .5f))
             }
         }
@@ -131,8 +131,8 @@ private fun DrawScope.edge(d: TempDesign, t: Float, grow: Float, u: Float, main:
             for (i in 0 until count) {
                 val corner = Offset(if (i % 2 == 0) 0f else w, if (i / 2 % 2 == 0) 0f else h)
                 val base = kotlin.math.atan2(h / 2 - corner.y, w / 2 - corner.x)
-                val a = base + (rnd(i, 7) - .5f) * 1.4f
-                val long = (60 + 120 * rnd(i, 8)) * u * d.size * grow
+                val a = base + (tempRnd(i, 7) - .5f) * 1.4f
+                val long = (60 + 120 * tempRnd(i, 8)) * u * d.size * grow
                 val path = Path().apply {
                     moveTo(corner.x, corner.y)
                     val l = polar(corner, a - .16f, long * .6f)
@@ -145,12 +145,12 @@ private fun DrawScope.edge(d: TempDesign, t: Float, grow: Float, u: Float, main:
             }
         }
         TempEdge.CRACKS -> for (i in 0 until count.coerceAtMost(12)) {
-            var at = Offset(if (i % 2 == 0) 0f else w, rnd(i, 9) * h)
-            var a = if (i % 2 == 0) 0f else TAU / 2
+            var at = Offset(if (i % 2 == 0) 0f else w, tempRnd(i, 9) * h)
+            var a = if (i % 2 == 0) 0f else TEMP_TAU / 2
             val steps = (7 * grow).toInt()
             for (s in 0 until steps) {
-                a += (rnd(i * 13 + s, 10) - .5f) * 1.5f
-                val next = polar(at, a, (22 + 20 * rnd(s, i)) * u * d.size)
+                a += (tempRnd(i * 13 + s, 10) - .5f) * 1.5f
+                val next = polar(at, a, (22 + 20 * tempRnd(s, i)) * u * d.size)
                 line(accent.copy(alpha = .5f), at, next, (9 - s) * u)
                 line(main, at, next, (4 - s * .45f) * u)
                 at = next
@@ -164,8 +164,8 @@ private fun DrawScope.edge(d: TempDesign, t: Float, grow: Float, u: Float, main:
                 lineTo(0f, h - tall * .4f)
                 for (i in 0 until n) {
                     val wide = w / n
-                    val flick = .65f + .35f * sin(t * (6 + 3 * rnd(i, layer)) + i * 2.1f)
-                    val tip = h - tall * (.5f + .8f * rnd(i, layer + 11)) * flick
+                    val flick = .65f + .35f * sin(t * (6 + 3 * tempRnd(i, layer)) + i * 2.1f)
+                    val tip = h - tall * (.5f + .8f * tempRnd(i, layer + 11)) * flick
                     val x = i * wide
                     quadraticTo(x + wide * .1f, tip + tall * .4f, x + wide * .5f + sin(t * 4 + i) * wide * .3f, tip)
                     quadraticTo(x + wide * .9f, tip + tall * .4f, x + wide, h - tall * .3f)
@@ -192,7 +192,7 @@ private fun DrawScope.edge(d: TempDesign, t: Float, grow: Float, u: Float, main:
 
 private fun DrawScope.flake(at: Offset, r: Float, turn: Float, c: Color, width: Float) {
     for (k in 0 until 6) {
-        val a = turn + k * TAU / 6
+        val a = turn + k * TEMP_TAU / 6
         line(c, at, polar(at, a, r), width)
         val mid = polar(at, a, r * .6f)
         line(c, mid, polar(mid, a + .8f, r * .32f), width * .8f)
@@ -205,19 +205,19 @@ private fun DrawScope.bits(d: TempDesign, t: Float, u: Float, main: Color, accen
     val rising = d.bits == TempBits.EMBERS || d.bits == TempBits.SPARKS || d.bits == TempBits.SMOKE || d.bits == TempBits.BUBBLES
     val n = ((if (d.bits == TempBits.SMOKE) 18 else 55) * d.amount).toInt()
     for (i in 0 until n) {
-        val rate = .06f + .14f * rnd(i, 20)
-        val f = (t * rate * (if (d.bits == TempBits.DROPS || d.bits == TempBits.SPARKS) 3f else 1f) + rnd(i, 21)) % 1f
-        val x = rnd(i, 22) * size.width + sin(t * (1 + rnd(i, 23)) + i) * 16 * u
+        val rate = .06f + .14f * tempRnd(i, 20)
+        val f = (t * rate * (if (d.bits == TempBits.DROPS || d.bits == TempBits.SPARKS) 3f else 1f) + tempRnd(i, 21)) % 1f
+        val x = tempRnd(i, 22) * size.width + sin(t * (1 + tempRnd(i, 23)) + i) * 16 * u
         val y = (if (rising) 1 - f else f) * (size.height + 40 * u) - 20 * u
         val at = Offset(x, y)
-        val r = (3 + 7 * rnd(i, 24)) * u * d.size
+        val r = (3 + 7 * tempRnd(i, 24)) * u * d.size
         val c = if (i % 3 == 0) accent else main
         when (d.bits) {
             TempBits.NONE -> Unit
             TempBits.SNOW -> drawCircle(c.copy(alpha = .85f), r * .6f, at)
-            TempBits.CRYSTALS -> flake(at, r * 1.7f, t * (rnd(i, 25) - .5f) * 2, c.copy(alpha = .9f), 1.6f * u)
+            TempBits.CRYSTALS -> flake(at, r * 1.7f, t * (tempRnd(i, 25) - .5f) * 2, c.copy(alpha = .9f), 1.6f * u)
             TempBits.SHARDS -> {
-                val a = t * (rnd(i, 25) - .5f) * 3 + i
+                val a = t * (tempRnd(i, 25) - .5f) * 3 + i
                 val path = Path().apply {
                     val p0 = polar(at, a, r * 2.2f)
                     val p1 = polar(at, a + 1.57f, r * .6f)
@@ -236,10 +236,10 @@ private fun DrawScope.bits(d: TempDesign, t: Float, u: Float, main: Color, accen
                 drawCircle(accent.copy(alpha = .3f * (1 - f)), r * 1.6f, at)
                 drawCircle(main.copy(alpha = 1 - f), r * .55f, at)
             }
-            TempBits.SPARKS -> line(c.copy(alpha = 1 - f), at, at + Offset((rnd(i, 26) - .5f) * 14 * u, r * 3), 2.2f * u)
+            TempBits.SPARKS -> line(c.copy(alpha = 1 - f), at, at + Offset((tempRnd(i, 26) - .5f) * 14 * u, r * 3), 2.2f * u)
             TempBits.SMOKE -> drawCircle(main.copy(alpha = .1f * (1 - f)), r * (4 + f * 7), at)
             TempBits.STARS -> {
-                val still = Offset(rnd(i, 22) * size.width, rnd(i, 27) * size.height)
+                val still = Offset(tempRnd(i, 22) * size.width, tempRnd(i, 27) * size.height)
                 val s = r * abs(sin(t * 2 + i))
                 line(c, still - Offset(s, 0f), still + Offset(s, 0f), 1.5f * u)
                 line(c, still - Offset(0f, s), still + Offset(0f, s), 1.5f * u)
@@ -302,7 +302,7 @@ private fun DrawScope.centre(d: TempDesign, t: Float, grow: Float, u: Float, mai
             drawCircle(accent.copy(alpha = .35f), r * (.95f + .08f * sin(t * 4)), o)
             drawCircle(main, r * .6f, o)
             for (k in 0 until 12) {
-                val a = t * .6f + k * TAU / 12
+                val a = t * .6f + k * TEMP_TAU / 12
                 line(main, polar(o, a, r * .8f), polar(o, a, r * (1.05f + .15f * sin(t * 5 + k))), 7 * u)
             }
         }
