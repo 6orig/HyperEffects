@@ -115,7 +115,7 @@ class IslandView(context: Context, private val host: Host) : View(context) {
         val tall = when (e.kind) {
             Kind.CHARGING, Kind.FAST_CHARGING, Kind.SLOW_CHARGING, Kind.FULL -> 228f
             Kind.RAIN -> 250f
-            Kind.MUSIC -> 208f
+            Kind.MUSIC -> 170f
             Kind.TIMER, Kind.STOPWATCH -> 176f
             else -> if (e.actions.isEmpty()) 104f else 156f
         }

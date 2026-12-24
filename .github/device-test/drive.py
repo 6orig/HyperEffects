@@ -516,6 +516,10 @@ if not LSPOSED:
     time.sleep(2)
     shot("30-island-screen")
     tap("Turn on the island", scroll=3)
+    for n, chip in enumerate(("Charger connected", "Rain is coming", "Timer")):
+        tap(chip, scroll=3)
+        time.sleep(1.5)
+        shot(f"30-preview-{n}")
     time.sleep(1)
     sh(f"cmd notification allow_listener {PKG}/{PKG}.island.IslandListener")
     sh(f"settings put secure enabled_accessibility_services {PKG}/{PKG}.island.IslandAccess")
@@ -524,7 +528,7 @@ if not LSPOSED:
     # uiautomator would switch our accessibility service off, so from here it is screenshots and the log
     sh("input keyevent HOME")
     time.sleep(2)
-    windows = sh("dumpsys window windows | grep -A6 'HyperEffects island'")
+    windows = sh("dumpsys window windows | grep -A20 'HyperEffects island'")
     check("the island sits in the accessibility layer", "ACCESSIBILITY_OVERLAY" in windows, windows[:300])
     shot("31-island-idle")
 
@@ -542,7 +546,7 @@ if not LSPOSED:
     shot("33-island-timer-open")
     sh("input tap 270 700")
     time.sleep(1.5)
-    sh("cmd notification post -S bigtext -t 'Sample title' sample 'A sample notification'")
+    sh("su shell cmd notification post -S bigtext -t 'Sample title' sample 'A sample notification'")
     time.sleep(1.5)
     check("a notification reaches the island", wait_log("Showing: Notification"), log()[-600:])
     shot("34-island-notification")

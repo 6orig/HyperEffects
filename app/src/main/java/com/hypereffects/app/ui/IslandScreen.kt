@@ -142,13 +142,17 @@ fun IslandScreen() {
     }
 
     PageList("Island", "A live pill around your camera") {
-        item { Preview() }
         item {
             Group {
                 SwitchRow("Turn on the island", Prefs.islandEnabled) {
                     Prefs.islandEnabled = it
                     if (it && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
+            }
+        }
+        item { Preview() }
+        item {
+            Group("Permissions") {
                 NavRow("Over the status bar", if (access) "On" else "Turn on \"HyperEffects island\" in Accessibility. Without it the island sits below the status bar.") { go(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
                 NavRow("Notifications, music and timers", if (notes) "On" else "Allow notification access") { go(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
                 NavRow("Display over other apps", if (overlay) "On" else "Needed if Accessibility is off") { go(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, true) }
