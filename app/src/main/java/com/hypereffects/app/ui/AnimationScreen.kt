@@ -285,7 +285,7 @@ private fun AnimationCard(ref: String, name: String, detail: String, selected: B
                     val seen by animateFloatAsState(if (live) 1f else 0f, tween(260), label = "thumbnail")
                     if (live) Box(Modifier.graphicsLayer { alpha = seen; scaleX = .9f + .1f * seen; scaleY = scaleX }) {
                         // Half frame rate keeps a grid of live thumbnails cheap.
-                        if (preset != null) key(ref) { PresetCanvas(preset, .72f, startAt = 1.4f, halfRate = true, detail = .6f) } else AnimationLayer(ref, .72f)
+                        if (preset != null) key(ref) { PresetCanvas(preset, .72f, startAt = 1.4f, halfRate = true, detail = .6f, centred = true) } else AnimationLayer(ref, .72f, centred = true)
                     }
                 }
             }
@@ -385,7 +385,13 @@ fun LookScreen(back: () -> Unit) {
         item {
             Group("Layout") {
                 SizeRow()
-                SliderRow("Distance from the top", Prefs.centerY, .3f..0.7f, ::percent) { Prefs.centerY = it }
+                ContentRow {
+                    PlacePicker(Prefs.animX, Prefs.animY, "animation", { x, y -> Prefs.animX = x; Prefs.animY = y }) {
+                        AnimationLayer(Prefs.animation, .72f, startAt = 1.4f)
+                    }
+                }
+                PlaceRow("X: left to right", Prefs.animX) { Prefs.animX = it }
+                PlaceRow("Y: top to bottom", Prefs.animY) { Prefs.animY = it }
             }
         }
         item {

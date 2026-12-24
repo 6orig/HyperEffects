@@ -53,6 +53,9 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Battery5Bar
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -75,6 +78,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,6 +109,7 @@ import com.hypereffects.app.core.Prefs
 import com.hypereffects.app.core.Projects
 import com.hypereffects.app.render.Control
 import com.hypereffects.app.render.Frame
+import com.hypereffects.app.render.Island
 import com.hypereffects.app.render.Outlines
 import com.hypereffects.app.render.Palette
 import com.hypereffects.app.render.Project
@@ -116,8 +124,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** A question the editor asks in a small window. */
-private class Ask(val title: String, val start: String, val number: Boolean = false, val detail: String? = null, val done: (String) -> Unit)
+/** A question asked in a small window. */
+internal class Ask(val title: String, val start: String, val number: Boolean = false, val detail: String? = null, val done: (String) -> Unit)
 
 private const val FULL = "${Projects.MAX_LAYERS} layers is the most an animation can have"
 
@@ -231,6 +239,7 @@ private fun png(p: Project, palette: Palette, time: Float, level: Float): ByteAr
     f.level = level
     f.shutter = Prefs.motionBlur * .1f
     f.scale = Prefs.scale
+    f.centerX = Prefs.centerX
     f.centerY = Prefs.centerY
     StudioRenderer(p).render(android.graphics.Canvas(b), f)
     return java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
@@ -284,6 +293,7 @@ private fun Stage(e: Editor, palette: Palette, modifier: Modifier) {
                 .semantics { contentDescription = "Preview of ${e.project.name}" },
         ) {
             val shutter = Prefs.motionBlur * .1f
+            val centerX = Prefs.centerX
             val centerY = Prefs.centerY
             Canvas(Modifier.fillMaxSize()) {
                 renderer.project = e.shown
@@ -293,6 +303,7 @@ private fun Stage(e: Editor, palette: Palette, modifier: Modifier) {
                 frame.t = e.time
                 frame.level = e.level
                 frame.shutter = shutter
+                frame.centerX = centerX
                 frame.centerY = centerY
                 drawIntoCanvas { renderer.render(it.nativeCanvas, frame) }
                 if (e.guides) {
@@ -354,7 +365,7 @@ private fun Chips(title: String, options: List<Pair<String, String>>, on: (Strin
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for ((id, name) in options) FilterChip(on(id), { pick(id) }, { Text(name) }, shape = CircleShape) }
 }
 
-private const val FIND = "Find"
+internal const val FIND = "Find"
 
 @Composable
 private fun Panel(e: Editor, palette: Palette, ask: (Ask) -> Unit, add: () -> Unit, borrow: () -> Unit, modifier: Modifier) {
@@ -412,7 +423,7 @@ private fun Panel(e: Editor, palette: Palette, ask: (Ask) -> Unit, add: () -> Un
             if (now == FIND) item("find") { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), label = { Text("Find a control") }, singleLine = true) }
             if (layer != null && (now == "Paint" || now == "Colour")) item("looks") { Readies("Ready-made looks", Studio.looks) { e.look(it) } }
             if (layer != null && now == "Move") item("moves") { Readies("Ready-made moves", Studio.moves) { e.move(it); e.time = 0f } }
-            items(controls, key = { it.key }) { c -> ControlRow(e, c, ask) }
+            items(controls, key = { it.key }) { c -> ControlRow(c, e.values[c.key], { e.set(c.key, it) }, { e.reset(c.key) }, ask) }
             if (now != FIND) item("tools") {
                 ContentRow {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -464,14 +475,14 @@ fun Control.show(x: Float): String = when (unit) {
     "n" -> "${x.roundToInt()}"
     "°" -> "${x.roundToInt()}°"
     "s" -> "%.2f s".format(x)
+    "dp", "sp" -> if (max > 10) "${x.roundToInt()} $unit" else "%.1f %s".format(x, unit)
     else -> "%.2f".format(x) + unit
 }
 
 @Composable
-private fun ControlRow(e: Editor, c: Control, ask: (Ask) -> Unit) {
-    val x = e.values[c.key]
+internal fun ControlRow(c: Control, x: Any, set: (Any) -> Unit, reset: () -> Unit, ask: (Ask) -> Unit) {
     when {
-        x is Boolean -> SwitchRow(c.title, x, c.detail) { e.set(c.key, it) }
+        x is Boolean -> SwitchRow(c.title, x, c.detail) { set(it) }
         x is Float -> ContentRow {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -479,37 +490,60 @@ private fun ControlRow(e: Editor, c: Control, ask: (Ask) -> Unit) {
                         Text(c.title, style = MaterialTheme.typography.bodyLarge)
                         if (c.detail != null) Text(c.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (x != c.default) IconButton({ e.reset(c.key) }, Modifier.size(36.dp)) { Icon(Icons.Rounded.RestartAlt, "Reset ${c.title}", Modifier.size(18.dp)) }
+                    if (x != c.default) IconButton(reset, Modifier.size(36.dp)) { Icon(Icons.Rounded.RestartAlt, "Reset ${c.title}", Modifier.size(18.dp)) }
                     val by = if (c.unit == "%") 100f else 1f
+                    // A long slider can't be set to the last unit by hand.
+                    val fine = c.unit == "n" && c.max - c.min > 200
+                    if (fine) StepButton(Icons.Rounded.Remove, "${c.title}, one less") { d -> set((x - d).coerceIn(c.min, c.max)) }
                     TextButton({
-                        val start = if (c.unit == "%" || c.unit == "n" || c.unit == "l" || c.unit == "°") "${(x * by).roundToInt()}" else "%.2f".format(Locale.US, x)
-                        ask(Ask(c.title, start, true, "From ${c.show(c.min)} to ${c.show(c.max)}") { s -> s.replace(',', '.').toFloatOrNull()?.let { e.set(c.key, it / by) } })
+                        val start = if (c.unit in setOf("%", "n", "l", "°", "dp", "sp")) "${(x * by).roundToInt()}" else "%.2f".format(Locale.US, x)
+                        ask(Ask(c.title, start, true, "From ${c.show(c.min)} to ${c.show(c.max)}") { s -> s.replace(',', '.').replace('−', '-').toFloatOrNull()?.let { set((it / by).coerceIn(c.min, c.max)) } })
                     }) { Text(c.show(x)) }
+                    if (fine) StepButton(Icons.Rounded.Add, "${c.title}, one more") { d -> set((x + d).coerceIn(c.min, c.max)) }
                 }
                 Slider(
                     x, { n ->
                         // Two-way sliders rest at zero, which is hard to hit by hand.
                         val rest = if (c.min < 0 && abs(n) < (c.max - c.min) * .012f) 0f else n
-                        e.set(c.key, if (c.unit == "n") rest.roundToInt().toFloat() else rest)
+                        set(if (c.unit == "n") rest.roundToInt().toFloat() else rest)
                     },
                     valueRange = c.min..c.max, modifier = Modifier.semantics { contentDescription = c.title; stateDescription = c.show(x) },
                 )
             }
         }
-        c.key == "shape" -> ShapeRow(x as String) { e.set("shape", it) }
-        c.options.isEmpty() -> ContentRow { OutlinedTextField(x as String, { e.set(c.key, it) }, Modifier.fillMaxWidth(), label = { Text(c.title) }, supportingText = { c.detail?.let { Text(it) } }, singleLine = true) }
-        else -> ChoiceRow(c.title, c.options, x as String, c.detail) { e.set(c.key, it) }
+        c.options === Studio.shapes || c.options === Island.icons -> ShapeRow(c.title, c.options, x as String, set)
+        c.options.isEmpty() -> ContentRow { OutlinedTextField(x as String, { set(it) }, Modifier.fillMaxWidth(), label = { Text(c.title) }, supportingText = { c.detail?.let { Text(it) } }, singleLine = true) }
+        else -> ChoiceRow(c.title, c.options, x as String, c.detail) { set(it) }
     }
+}
+
+/** Steps by one, and by ten once it has been held for a moment. */
+@Composable
+internal fun StepButton(icon: ImageVector, label: String, step: (Float) -> Unit) {
+    val now by rememberUpdatedState(step)
+    val touch = remember { MutableInteractionSource() }
+    val held by touch.collectIsPressedAsState()
+    // Holding moves on by itself; a plain tap is the click below.
+    val ran = remember { booleanArrayOf(false) }
+    LaunchedEffect(held) {
+        if (!held) return@LaunchedEffect
+        ran[0] = false
+        delay(420)
+        ran[0] = true
+        var n = 0
+        while (true) { now(if (n++ > 14) 10f else 1f); delay(60) }
+    }
+    IconButton({ if (!ran[0]) now(1f) }, Modifier.size(36.dp), interactionSource = touch) { Icon(icon, label, Modifier.size(20.dp)) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ShapeRow(value: String, pick: (String) -> Unit) = ContentRow {
+private fun ShapeRow(title: String, options: List<Pair<String, String>>, value: String, pick: (String) -> Unit) = ContentRow {
     Column {
-        Text("Shape", style = MaterialTheme.typography.bodyLarge)
-        Text(Studio.shapes.first { it.first == value }.second, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(options.first { it.first == value }.second, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            for ((id, name) in Studio.shapes) {
+            for ((id, name) in options) {
                 val on = id == value
                 val ink = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                 Box(
@@ -517,7 +551,12 @@ private fun ShapeRow(value: String, pick: (String) -> Unit) = ContentRow {
                         .clickable(role = Role.RadioButton) { pick(id) }.semantics { contentDescription = name; selected = on }.padding(11.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (id == "text") Text("Aa", color = ink, style = MaterialTheme.typography.titleMedium) else ShapeIcon(id, ink)
+                    when (id) {
+                        "text" -> Text("Aa", color = ink, style = MaterialTheme.typography.titleMedium)
+                        "none" -> Icon(Icons.Rounded.Block, null, tint = ink)
+                        "meter" -> Icon(Icons.Rounded.Battery5Bar, null, tint = ink)
+                        else -> ShapeIcon(id, ink)
+                    }
                 }
             }
         }
@@ -546,7 +585,7 @@ private fun ShapeIcon(id: String, ink: Color) {
 }
 
 @Composable
-private fun AskDialog(a: Ask, close: () -> Unit) {
+internal fun AskDialog(a: Ask, close: () -> Unit) {
     var text by remember(a) { mutableStateOf(a.start) }
     AlertDialog(
         close, title = { Text(a.title) },

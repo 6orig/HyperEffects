@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
         when (i.action) {
             "com.hypereffects.app.open.SOUND" -> request.value = Page.SOUND
             "com.hypereffects.app.open.ANIMATION" -> request.value = Page.ANIMATION
+            "com.hypereffects.app.open.ISLAND" -> request.value = Page.ISLAND
             "com.hypereffects.app.open.FIX" -> request.value = Page.FIX
             "com.hypereffects.app.open.PREVIEW" -> previewRequest.value = true
         }

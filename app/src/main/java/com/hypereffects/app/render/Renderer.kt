@@ -36,13 +36,14 @@ class Frame(var palette: Palette) {
     /** Particle amount setting, around 1. */
     var density = 1f
     var scale = 1f
+    var centerX = .5f
     var centerY = .46f
     /** How opaque a preset's own backdrop is: 0 when the screen behind shows through. */
     var backdrop = 1f
     /** Motion blur: how many seconds of movement each particle smears over. */
     var shutter = .05f
 
-    val cx get() = w / 2
+    val cx get() = w * centerX
     val cy get() = h * centerY
     val r get() = min(w, h * .62f) * .33f * scale
     /** What 100% sideways and 100% up mean: half the width and height of a tall phone, whatever the picture is drawn on, so parts stay together. */

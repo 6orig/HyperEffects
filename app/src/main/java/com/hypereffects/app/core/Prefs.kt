@@ -29,6 +29,7 @@ object Prefs {
     private lateinit var app: Context
     private val registry = linkedMapOf<String, Pref<*>>()
     private var loading = false
+    private var written = false
 
     /** True when the hooks can read our settings through LSPosed's shared preferences. */
     val hookConfigShared = mutableStateOf(false)
@@ -112,7 +113,8 @@ object Prefs {
     var density by pref("density", 1f)
     var scale by pref("scale", .8f)
     var mediaScale by pref("media_scale", 1f) // the user's own videos, pictures and Lottie files
-    var centerY by pref("center_y", 0.46f)
+    var animX by pref("anim_x", 0f) // -500 is the left edge, 500 the right one
+    var animY by pref("anim_y", 0f) // -500 is the top, 500 the bottom
     var durationSec by pref("duration_sec", 6)
     var keepUntilUnplug by pref("keep_until_unplug", false)
     var fadeMs by pref("fade_ms", 450)
@@ -152,6 +154,10 @@ object Prefs {
     var countUp by pref("count_up", true)
     var message by pref("message", "")
     var textScale by pref("text_scale", 1f)
+
+    // The island, as one piece of text each: see IslandStore
+    var island by pref("island", "")
+    var islandSaved by pref("island_saved", "")
 
     // Sounds
     var soundConnect by pref("sound_connect", "builtin:glass")
@@ -229,6 +235,10 @@ object Prefs {
             // The see-through background became the default; installs from before get it too.
             p.edit().remove("backdrop").remove("glass_dim").remove("glass_blur").putInt("look_version", 2).apply()
         }
+        if (p.contains("center_y")) {
+            // Before 5.0 the animation could only be moved up and down.
+            p.edit().putFloat("anim_y", movedFrom(runCatching { p.getFloat("center_y", CENTRE) }.getOrDefault(CENTRE))).remove("center_y").apply()
+        }
         loading = true
         registry.values.forEach { it.load(p) }
         if (token.isEmpty()) token = UUID.randomUUID().toString()
@@ -248,6 +258,15 @@ object Prefs {
         }
         e.apply()
     }
+
+    /** Where animations sit unless they are moved: a little above the middle, which leaves room for the readings. */
+    private const val CENTRE = .46f
+
+    /** Where the middle of the animation is, as a part of the screen's width and height. */
+    val centerX get() = .5f + animX / 1000
+    val centerY get() = if (animY < 0) CENTRE * (1 + animY / 500) else CENTRE + (1 - CENTRE) * animY / 500
+
+    private fun movedFrom(c: Float) = (if (c < CENTRE) (c - CENTRE) / CENTRE * 500 else (c - CENTRE) / (1 - CENTRE) * 500).coerceIn(-500f, 500f)
 
     /** Forces pending writes to disk; used where a crash may follow. */
     fun flush() {
@@ -271,8 +290,12 @@ object Prefs {
     /** Copies what the hooks need into the file LSPosed lets them read, and tells them to check in. */
     @SuppressLint("WorldReadableFiles")
     @Suppress("DEPRECATION")
-    fun syncHooks() {
+    fun syncHooks(force: Boolean = false) {
         if (!::app.isInitialized) return
+        // Most settings mean nothing to the hooks, and this is far too slow to do for every step of a slider.
+        val changed = Engine.hookConfigChanged(hookConfig())
+        if (!changed && written && !force) return
+        written = true
         val shared = try {
             // Throws unless LSPosed has hooked this process and allows world-readable preferences.
             app.getSharedPreferences(HOOK_FILE, Context.MODE_WORLD_READABLE).also { hookConfigShared.value = true }
@@ -280,7 +303,7 @@ object Prefs {
             hookConfigShared.value = false
             app.getSharedPreferences(HOOK_FILE, Context.MODE_PRIVATE)
         }
-        if (Engine.hookConfigChanged(hookConfig())) app.sendBroadcast(Intent(Engine.ACTION_PING).addFlags(Intent.FLAG_RECEIVER_FOREGROUND))
+        if (changed || force) app.sendBroadcast(Intent(Engine.ACTION_PING).addFlags(Intent.FLAG_RECEIVER_FOREGROUND))
         shared.edit()
             .putBoolean("enabled", enabled && engine != "service")
             .putBoolean("mute_sound", shouldMuteStock)
@@ -307,6 +330,7 @@ object Prefs {
         loading = true
         try {
             registry.values.filter { it.exported }.forEach { p -> runCatching { p.fromJson(s) } }
+            if (s.has("center_y") && !s.has("anim_y")) animY = movedFrom(s.optDouble("center_y", CENTRE.toDouble()).toFloat())
         } finally {
             loading = false
         }

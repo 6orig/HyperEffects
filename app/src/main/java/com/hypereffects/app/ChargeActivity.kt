@@ -37,8 +37,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.hypereffects.app.core.AppLog
+import com.hypereffects.app.core.BatteryInfo
 import com.hypereffects.app.core.Behind
 import com.hypereffects.app.core.ChargeHandler
+import com.hypereffects.app.core.IslandOverlay
+import com.hypereffects.app.core.IslandStore
 import com.hypereffects.app.core.Prefs
 import com.hypereffects.app.core.Root
 import com.hypereffects.app.core.SoundPlayer
@@ -186,6 +189,7 @@ class ChargeActivity : ComponentActivity() {
 
     private fun close() {
         if (isTest) SoundPlayer.stop()
+        else if (IslandStore.values.b("after_full") && IslandOverlay.welcome(this)) BatteryInfo.read(this).let { if (it.connected) IslandOverlay.show(this, it) }
         if (Prefs.sleepAfter && wasOff && !isTest) {
             ChargeHandler.worker.execute {
                 if (!Root.run("input keyevent 223").ok) AppLog.w("engine", "Turning the screen off again needs root")

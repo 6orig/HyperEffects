@@ -316,19 +316,73 @@ sh("locksettings clear --old 1234")
 sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 time.sleep(2)
 
-# Back to a preset for the pill
+# Back to a preset for the island
 page("ANIMATION")
 tap("Liquid Glass", exact=False, scroll=5)
 sh(f"am start -W -n {PKG}/.MainActivity")
 time.sleep(1.5)
 tap("Settings")
-tap("Small pill", scroll=2)
+tap("Island", scroll=2)
+sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
+page("ISLAND")
+shot("10-island-page")
+check("the island page opens", find("Use the island") and find("147 settings", exact=False), [n.get("text") for n in nodes() if n.get("text")][:12])
+
+
+def island():
+    """Position and size of the island's window, or None."""
+    text = sh("dumpsys window windows")
+    if "HyperEffects island" not in text:
+        return None
+    part = text[text.index("HyperEffects island"):]
+    m = re.search(r"frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", part)
+    return tuple(map(int, m.groups())) if m else (0, 0, 0, 0)
+
+
+def wait_island(there, seconds=12):
+    end = time.time() + seconds
+    while time.time() < end:
+        at = island()
+        if bool(at) == there:
+            return at or True
+        time.sleep(.4)
+    return None
+
+
+tap("Place")
+time.sleep(1)
+shot("10-island-place")
+tap("Bottom right")
+check("choosing a place shows the island there", (wait_island(True) or (0,))[0] > 200, island())
+shot("10-island-moved")
+wait_island(False)
+kept = sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml")
+check("the place is kept as X and Y", "&quot;x&quot;:500" in kept and "&quot;y&quot;:500" in kept, [l for l in kept.splitlines() if "island" in l])
+tap("Top")
+time.sleep(1)
+wait_island(False)
+tap("Looks")
+time.sleep(1)
+tap("On screen")
+check("the test button shows the island", wait_island(True), "")
+shot("10-island-try")
 sh("input keyevent HOME")
+wait_island(False, 20)
 time.sleep(1)
 plug()
-shot("10-pill")
-check("pill floats over other apps", "HyperEffects pill" in sh("dumpsys window windows"), "")
+at = wait_island(True)
+shot("10-island")
+check("the island floats over other apps", at and at[1] < 60, at)
+if at:
+    at = island() or at  # it has settled by now
+    x, y = (at[0] + at[2]) // 2, (at[1] + at[3]) // 2
+    sh(f"input tap {x} {y}")
+    time.sleep(1.4)
+    shot("10-island-card")
+    big = island()
+    check("a tap opens the card", big and big[3] - big[1] > at[3] - at[1] + 60, f"{at} to {big}")
 sh("cmd battery unplug")
+check("unplugging closes the island", wait_island(False, 15), island())
 time.sleep(1)
 
 # Off means off
@@ -371,11 +425,13 @@ if LSPOSED:
     time.sleep(20)
     shot("12-finder")
     check("hook finder lists SystemUI methods", find("Found in SystemUI"), "")
+crash = sh(f"logcat -d -b crash | grep -A12 'Process: {PKG}' | head -30")
+check("the app never crashed", "Process:" not in crash, crash)
 # The editor: make one, change it, use it
 sh(f"am start -W -n {PKG}/.MainActivity")
 time.sleep(1.5)
 tap("Settings")
-for _ in range(6):  # the pill was on; go back to full screen, which leaves the default or "full" in the settings
+for _ in range(6):  # the island was on; go back to full screen, which leaves the default or "full" in the settings
     if '"unlocked_mode">pill' not in sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml"):
         break
     sh("input swipe 270 400 270 1000 150")  # the page remembers where it was scrolled to

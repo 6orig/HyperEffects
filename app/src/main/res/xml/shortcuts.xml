@@ -6,6 +6,9 @@
     <shortcut android:shortcutId="animation" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_animation">
         <intent android:action="com.hypereffects.app.open.ANIMATION" android:targetPackage="com.hypereffects.app" android:targetClass="com.hypereffects.app.MainActivity" />
     </shortcut>
+    <shortcut android:shortcutId="island" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_island">
+        <intent android:action="com.hypereffects.app.open.ISLAND" android:targetPackage="com.hypereffects.app" android:targetClass="com.hypereffects.app.MainActivity" />
+    </shortcut>
     <shortcut android:shortcutId="preview" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_preview">
         <intent android:action="com.hypereffects.app.open.PREVIEW" android:targetPackage="com.hypereffects.app" android:targetClass="com.hypereffects.app.MainActivity" />
     </shortcut>

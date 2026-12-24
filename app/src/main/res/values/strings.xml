@@ -6,5 +6,6 @@
     <string name="shortcut_preview">Preview effect</string>
     <string name="shortcut_sound">Choose sound</string>
     <string name="shortcut_animation">Choose animation</string>
+    <string name="shortcut_island">Edit the island</string>
     <string name="shortcut_fix">Fix problems</string>
 </resources>

@@ -42,6 +42,7 @@ object ChargeHandler {
     private var limitDone = false
     private var heatDone = false
     private var slowDone = false
+    private var lastLevel = -1
 
     /** What the caller should launch. Null means there is nothing to show full screen. */
     class Launch(val animation: String, val wasOff: Boolean, val test: Boolean) {
@@ -73,6 +74,7 @@ object ChargeHandler {
         pluggedAt = SystemClock.elapsedRealtime()
         fullDone = info.level >= 100
         limitDone = info.level >= Prefs.limitLevel
+        lastLevel = info.level
         heatDone = false
         slowDone = false
 
@@ -95,16 +97,16 @@ object ChargeHandler {
 
         var visual = d.visual
         if (visual == Visual.PILL && !Settings.canDrawOverlays(context)) {
-            AppLog.w("engine", "The pill needs \"Display over other apps\", so the full-screen animation was used")
+            AppLog.w("engine", "The island needs \"Display over other apps\", so the full-screen animation was used")
             visual = Visual.FULL
         }
-        if (visual != Visual.NONE) parts += "${if (visual == Visual.PILL) "pill" else "animation"} \"${Presets.nameOf(animation)}\""
+        if (visual != Visual.NONE) parts += if (visual == Visual.PILL) "island" else "animation \"${Presets.nameOf(animation)}\""
         parts += d.notes
         record("Charger connected (${info.plugName}, ${info.level}%) via $source: ${parts.joinToString(", ").ifEmpty { "nothing to do" }}")
         History.begin(info, parts.joinToString(", "))
 
         return when (visual) {
-            Visual.PILL -> null.also { main.post { PillOverlay.show(context.applicationContext, info) } }
+            Visual.PILL -> null.also { main.post { IslandOverlay.show(context, info) } }
             Visual.FULL -> Launch(animation, !s.screenOn, false).also { watchLaunch(context, it) }
             Visual.NONE -> null
         }
@@ -114,10 +116,13 @@ object ChargeHandler {
         val level = BatteryInfo.read(context).level
         main.post {
             ChargeActivity.current?.get()?.dismiss()
-            PillOverlay.hide()
+            IslandOverlay.leave()
             SoundPlayer.stop()
             val d = Rules.decide(situation(context, BatteryInfo(level)))
             if (d.sound) SoundPlayer.play(context, Prefs.soundDisconnect)
+            if (IslandStore.values.b("on_unplug") && d.visual != Visual.NONE && IslandOverlay.welcome(context)) main.postDelayed({
+                if (lastConnected == false) IslandOverlay.show(context, BatteryInfo.read(context), IslandOverlay.Why.NEWS, "Unplugged")
+            }, 450)
         }
         record("Charger disconnected ($level%) via $source")
         History.finish(level)
@@ -129,6 +134,7 @@ object ChargeHandler {
         val info = BatteryInfo.read(context)
         if (!info.connected || !Prefs.enabled) return
         History.update(info.tempC)
+        news(context, info)
         if (!fullDone && (info.full || info.level >= 100)) {
             fullDone = true
             if (Prefs.soundFull != "silent") {
@@ -149,6 +155,18 @@ object ChargeHandler {
             slowDone = true
             if (info.watts in 0.1f..4f && info.level < 90) alert(context, 13, "Charging slowly", "Only %.1f W is reaching the battery. Try another cable or charger.".format(info.watts))
         }
+    }
+
+    /** The island can also come up by itself as the battery fills. */
+    private fun news(context: Context, info: BatteryInfo) {
+        val before = lastLevel
+        lastLevel = info.level
+        if (before < 0 || info.level <= before) return
+        val v = IslandStore.values
+        val full = info.level >= 100 && v.b("on_full")
+        val step = v.s("on_step").toIntOrNull()
+        if (!full && (step == null || info.level / step == before / step)) return
+        if (ChargeActivity.current == null && IslandOverlay.welcome(context) && Rules.decide(situation(context, info)).visual != Visual.NONE) main.post { IslandOverlay.show(context, info, IslandOverlay.Why.NEWS, if (full) "Fully charged" else null) }
     }
 
     /** Runs the whole effect without touching the charger, ignoring the rules that would block it. */

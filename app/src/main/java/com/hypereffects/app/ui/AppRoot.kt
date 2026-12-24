@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SmartButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -85,6 +86,7 @@ import kotlinx.coroutines.launch
 enum class Page(val label: String = "", val icon: ImageVector? = null) {
     HOME("Home", Icons.Rounded.Home),
     ANIMATION("Animation", Icons.Rounded.AutoAwesome),
+    ISLAND("Island", Icons.Rounded.SmartButton),
     SOUND("Sound", Icons.Rounded.MusicNote),
     SETTINGS("Settings", Icons.Rounded.Settings),
     LOOK, FIX, HISTORY, LOG, STOCK, FINDER, EDITOR;
@@ -160,6 +162,7 @@ fun AppRoot(request: MutableState<Page?>, previewRequest: MutableState<Boolean>)
                         when (p) {
                             Page.HOME -> HomeScreen(open)
                             Page.ANIMATION -> AnimationScreen(open)
+                            Page.ISLAND -> IslandScreen()
                             Page.SOUND -> SoundScreen(open)
                             Page.SETTINGS -> SettingsScreen(open)
                             Page.LOOK -> LookScreen(back)
