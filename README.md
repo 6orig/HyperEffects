@@ -30,6 +30,7 @@ Without LSPosed, a background service detects the charger instead. The phone's o
 - **Sounds** for plugging in, unplugging and a full battery, with 155 built in, sorted by instrument.
 - **When it plays:** battery range, quiet hours, calls, silent mode, battery saver and more. Full screen or a small floating pill.
 - **TempDes:** a freezing or overheating animation when the battery gets too cold or too hot, with 60 presets and a build mode. Needs "Display over other apps".
+- **Island:** a live pill for charging, music, timers, notifications, rain and more. See [the blueprint](docs/ISLAND.md).
 - **Five app designs:** Material You, Liquid Glass, One UI, HyperOS (MiuiX) and Nothing OS style looks.
 - **Battery alerts** for a charge limit, heat and slow charging, plus a charging history.
 - **Fix problems:** checks with one-tap fixes, a simulated plug-in, a hook finder for phones with unusual SystemUI code, and a report to share.

@@ -215,6 +215,33 @@ object Prefs {
     var tempSeconds by pref("temp_seconds", 8)
     var tempGapMin by pref("temp_gap_min", 10)
 
+    // Island
+    var islandEnabled by pref("island_enabled", false)
+    var islandStyle by pref("island_style", "ip17pro:black")
+    var islandScale by pref("island_scale", 1f)
+    var islandWidth by pref("island_width", 1f)
+    var islandHeight by pref("island_height", 1f)
+    var islandX by pref("island_x", 0f)
+    var islandY by pref("island_y", 0f)
+    var islandAlpha by pref("island_alpha", 1f)
+    var islandBounce by pref("island_bounce", .72f)
+    var islandSpeed by pref("island_speed", 1f)
+    var islandShake by pref("island_shake", true)
+    var islandBlur by pref("island_blur", true)
+    var islandGradient by pref("island_gradient", true)
+    var islandHaptic by pref("island_haptic", true)
+    var islandIdle by pref("island_idle", true)
+    var islandHideLandscape by pref("island_hide_landscape", true)
+    var islandFx by pref("island_fx", "waves:lime")
+    var islandTap by pref("island_tap", "expand")
+    var islandDouble by pref("island_double", "cycle")
+    var islandLong by pref("island_long", "settings")
+    var islandSeconds by pref("island_seconds", 4)
+    var islandOff by pref("island_off", setOf("unlock", "hour"))
+    var islandPlace by pref("island_place", "")
+    var islandLat by pref("island_lat", "")
+    var islandLon by pref("island_lon", "")
+
     // App look
     var uiStyle by pref("ui_style", "material") // material | glass | oneui | miuix | nothing
     var themeMode by pref("theme_mode", "system") // system | light | dark

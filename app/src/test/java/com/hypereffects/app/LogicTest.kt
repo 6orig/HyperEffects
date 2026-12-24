@@ -16,6 +16,15 @@ import com.hypereffects.app.core.TempDesigns
 import com.hypereffects.app.core.TempMode
 import com.hypereffects.app.core.TempWatch
 import com.hypereffects.app.core.Visual
+import com.hypereffects.app.island.ChargeFx
+import com.hypereffects.app.island.IslandEvent
+import com.hypereffects.app.island.IslandQueue
+import com.hypereffects.app.island.IslandStyles
+import com.hypereffects.app.island.Kind
+import com.hypereffects.app.island.Spring
+import com.hypereffects.app.island.Weather
+import com.hypereffects.app.island.clockText
+import com.hypereffects.app.island.dominantColour
 import com.hypereffects.app.render.Presets
 import com.hypereffects.app.render.Studio
 import com.hypereffects.app.render.StudioGallery
@@ -357,4 +366,58 @@ class LogicTest {
         assertEquals(TempMode.COLD, w.check(5f, 10, 42, 7, 0))
         assertEquals(null, w.check(5f, null, null, 8, 0))
     }
+
+    @Test fun `there are over 100 island styles and charging presets`() {
+        assertTrue(IslandStyles.all.size >= 100)
+        assertEquals(IslandStyles.all.size, IslandStyles.all.map { it.id }.toSet().size)
+        assertTrue(ChargeFx.presets.size >= 100)
+        assertEquals(ChargeFx.presets.size, ChargeFx.presets.map { it.id }.toSet().size)
+    }
+
+    @Test fun `the island shows the most important thing and then what was there before`() {
+        val q = IslandQueue()
+        q.post(IslandEvent(Kind.MUSIC, "song", ongoing = true), 0, 4000)
+        assertEquals(Kind.MUSIC, q.top(1)?.kind)
+        q.post(IslandEvent(Kind.VOLUME, "volume"), 10, 4000)
+        assertEquals("a short event shows over an ongoing one", Kind.VOLUME, q.top(11)?.kind)
+        q.post(IslandEvent(Kind.CHARGING, "charging"), 20, 4000)
+        assertEquals(Kind.CHARGING, q.top(21)?.kind)
+        q.cycle(22)
+        assertEquals(Kind.VOLUME, q.top(23)?.kind)
+        assertEquals(Kind.MUSIC, q.top(5000)?.kind)
+        q.remove("music")
+        assertEquals(null, q.top(5001))
+    }
+
+    @Test fun `the spring overshoots and comes to rest`() {
+        val s = Spring(0f, 420f, .6f)
+        s.target = 100f
+        var high = 0f
+        repeat(300) { s.step(.016f); high = maxOf(high, s.value) }
+        assertTrue(high > 101f)
+        assertTrue(s.settled)
+        assertEquals(100f, s.value, .01f)
+    }
+
+    @Test fun `the main colour ignores black, white and grey`() {
+        val red = 0xFFE02030.toInt()
+        val pixels = IntArray(100) { if (it < 70) 0xFF000000.toInt() else if (it < 80) -1 else red }
+        assertEquals(red, dominantColour(pixels, 0))
+        assertEquals(7, dominantColour(IntArray(10) { -1 }, 7))
+    }
+
+    @Test fun `rain within two hours is found`() {
+        val dry = """{"minutely_15":{"time":[900,1800,2700],"precipitation":[0,0,0]}}"""
+        val wet = """{"minutely_15":{"time":[900,1800,2700],"precipitation":[0,0.3,2.5]}}"""
+        assertEquals(null, Weather.parse(dry, 900_000))
+        val rain = Weather.parse(wet, 900_000)!!
+        assertEquals(1_800_000L, rain.startsAt)
+        assertEquals("Heavy", rain.strength)
+    }
+
+    @Test fun `clock text`() {
+        assertEquals("5:00", clockText(300_000))
+        assertEquals("1:00:01", clockText(3_601_000))
+    }
 }
+

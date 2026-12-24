@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SmartButton
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -89,6 +90,7 @@ enum class Page(val label: String = "", val icon: ImageVector? = null) {
     HOME("Home", Icons.Rounded.Home),
     ANIMATION("Animation", Icons.Rounded.AutoAwesome),
     SOUND("Sound", Icons.Rounded.MusicNote),
+    ISLAND("Island", Icons.Rounded.SmartButton),
     TEMPDES("TempDes", Icons.Rounded.Thermostat),
     SETTINGS("Settings", Icons.Rounded.Settings),
     LOOK, FIX, HISTORY, LOG, STOCK, FINDER, EDITOR;
@@ -168,6 +170,7 @@ fun AppRoot(request: MutableState<Page?>, previewRequest: MutableState<Boolean>)
                             Page.ANIMATION -> AnimationScreen(open)
                             Page.SOUND -> SoundScreen(open)
                             Page.TEMPDES -> TempScreen()
+                            Page.ISLAND -> IslandScreen()
                             Page.SETTINGS -> SettingsScreen(open)
                             Page.LOOK -> LookScreen(back)
                             Page.FIX -> FixScreen(back, open)
@@ -243,7 +246,7 @@ private fun FloatingBar(current: Page, onSelect: (Page) -> Unit, modifier: Modif
                         .height(52.dp).clip(CircleShape)
                         .selectable(on, touch, LocalIndication.current, role = Role.Tab) { onSelect(p) }
                         .pressBounce(touch, .12f)
-                        .padding(horizontal = 13.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -258,7 +261,7 @@ private fun FloatingBar(current: Page, onSelect: (Page) -> Unit, modifier: Modif
                         },
                     )
                     AnimatedVisibility(on, enter = fadeIn(tween(220, 60)) + expandHorizontally(spring(.8f, 420f)), exit = fadeOut(tween(90)) + shrinkHorizontally(spring(1f, 700f))) {
-                        Text(p.label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                        Text(p.label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
                     }
                 }
             }
