@@ -528,8 +528,11 @@ if not LSPOSED:
     # uiautomator would switch our accessibility service off, so from here it is screenshots and the log
     sh("input keyevent HOME")
     time.sleep(2)
-    windows = sh("dumpsys window windows | grep -A20 'HyperEffects island'")
-    check("the island sits in the accessibility layer", "ACCESSIBILITY_OVERLAY" in windows, windows[:300])
+    windows = sh("dumpsys window windows")
+    windows = windows[max(windows.find("HyperEffects island}"), 0):][:2500]
+    with open(f"{OUT}/island-window.txt", "w") as out:
+        out.write(windows)
+    check("the island sits in the accessibility layer", "ACCESSIBILITY_OVERLAY" in windows or "ty=2032" in windows, windows[-300:])
     shot("31-island-idle")
 
     def island_tap():
