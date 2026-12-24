@@ -74,6 +74,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -108,6 +109,7 @@ fun AnimationScreen(open: (Page) -> Unit) {
     var filter by rememberSaveable { mutableStateOf("all") }
     var query by rememberSaveable { mutableStateOf("") }
     var making by makeRequest
+    var more by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val selected = when (slot) { "wireless" -> Prefs.animationWireless; "low" -> Prefs.animationLow; "night" -> Prefs.animationNight; else -> Prefs.animation }
 
@@ -202,16 +204,19 @@ fun AnimationScreen(open: (Page) -> Unit) {
         full("options") {
             Group {
                 NavRow("Customise look", "Motion blur, background, colours, size and text", Icons.Rounded.Tune) { open(Page.LOOK) }
-                SizeRow()
-                SwitchRow("Shuffle", Prefs.shuffleAnimation, if (Prefs.favourites.isEmpty()) "A different preset each time. Mark favourites to limit it." else "Picks from your ${Prefs.favourites.size} favourites") { Prefs.shuffleAnimation = it }
-                SwitchRow("Change the design each time", Prefs.shuffleDesigns, "Keeps your preset and takes one of its three designs") { Prefs.shuffleDesigns = it }
-                SwitchRow("Different one for wireless", Prefs.separateWireless) { Prefs.separateWireless = it; slot = if (it) "wireless" else "wired" }
-                SwitchRow("Different one on a low battery", Prefs.animationLow.isNotEmpty()) { Prefs.animationLow = if (it) Prefs.animation else ""; slot = if (it) "low" else "wired" }
-                if (Prefs.animationLow.isNotEmpty()) IntSliderRow("Low means up to", Prefs.lowLevel, 5..50, 5, { "$it%" }) { Prefs.lowLevel = it }
-                SwitchRow("Different one at night", Prefs.animationNight.isNotEmpty()) { Prefs.animationNight = if (it) Prefs.animation else ""; slot = if (it) "night" else "wired" }
-                if (Prefs.animationNight.isNotEmpty()) {
-                    IntSliderRow("Night starts", Prefs.nightStart, 0..23, label = { "%02d:00".format(it) }) { Prefs.nightStart = it }
-                    IntSliderRow("Night ends", Prefs.nightEnd, 0..23, label = { "%02d:00".format(it) }) { Prefs.nightEnd = it }
+                val ways = listOfNotNull("shuffled".takeIf { Prefs.shuffleAnimation }, "changing designs".takeIf { Prefs.shuffleDesigns }, "wireless".takeIf { Prefs.separateWireless }, "low battery".takeIf { Prefs.animationLow.isNotEmpty() }, "night".takeIf { Prefs.animationNight.isNotEmpty() })
+                FoldRow("Shuffle and special times", if (ways.isEmpty()) "One animation, every time" else ways.joinToString(", ").replaceFirstChar(Char::uppercase), Icons.Rounded.Shuffle, more) { more = !more }
+                if (more) {
+                    SwitchRow("Shuffle", Prefs.shuffleAnimation, if (Prefs.favourites.isEmpty()) "A different preset each time. Mark favourites to limit it." else "Picks from your ${Prefs.favourites.size} favourites") { Prefs.shuffleAnimation = it }
+                    SwitchRow("Change the design each time", Prefs.shuffleDesigns, "Keeps your preset and takes one of its three designs") { Prefs.shuffleDesigns = it }
+                    SwitchRow("Different one for wireless", Prefs.separateWireless) { Prefs.separateWireless = it; slot = if (it) "wireless" else "wired" }
+                    SwitchRow("Different one on a low battery", Prefs.animationLow.isNotEmpty()) { Prefs.animationLow = if (it) Prefs.animation else ""; slot = if (it) "low" else "wired" }
+                    if (Prefs.animationLow.isNotEmpty()) IntSliderRow("Low means up to", Prefs.lowLevel, 5..50, 5, { "$it%" }) { Prefs.lowLevel = it }
+                    SwitchRow("Different one at night", Prefs.animationNight.isNotEmpty()) { Prefs.animationNight = if (it) Prefs.animation else ""; slot = if (it) "night" else "wired" }
+                    if (Prefs.animationNight.isNotEmpty()) {
+                        IntSliderRow("Night starts", Prefs.nightStart, 0..23, label = { "%02d:00".format(it) }) { Prefs.nightStart = it }
+                        IntSliderRow("Night ends", Prefs.nightEnd, 0..23, label = { "%02d:00".format(it) }) { Prefs.nightEnd = it }
+                    }
                 }
                 val slots = listOfNotNull("wired" to "Usual", ("wireless" to "Wireless").takeIf { Prefs.separateWireless }, ("low" to "Low battery").takeIf { Prefs.animationLow.isNotEmpty() }, ("night" to "Night").takeIf { Prefs.animationNight.isNotEmpty() })
                 if (slots.size > 1) ChoiceRow("Choosing for", slots, slot) { slot = it }

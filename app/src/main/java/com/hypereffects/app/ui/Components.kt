@@ -1,5 +1,8 @@
 package com.hypereffects.app.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -145,6 +148,19 @@ fun NavRow(title: String, detail: String? = null, icon: ImageVector? = null, onC
             LeadIcon(icon)
             Labels(title, detail)
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Shows or hides the rows below it. */
+@Composable
+fun FoldRow(title: String, detail: String? = null, icon: ImageVector? = null, open: Boolean, onClick: () -> Unit) {
+    val turn by animateFloatAsState(if (open) 180f else 0f, spring(.7f, 420f), label = "fold")
+    RowShell(Modifier.clickable(role = Role.Button, onClick = onClick).semantics { stateDescription = if (open) "Open" else "Closed" }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LeadIcon(icon)
+            Labels(title, detail)
+            Icon(Icons.Rounded.ExpandMore, null, Modifier.graphicsLayer { rotationZ = turn })
         }
     }
 }
