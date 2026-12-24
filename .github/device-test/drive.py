@@ -59,12 +59,22 @@ def check(name, ok, detail=""):
 
 
 def nodes():
-    for _ in range(3):
+    for _ in range(5):
         sh("uiautomator dump /data/local/tmp/ui.xml")
         text = sh("cat /data/local/tmp/ui.xml")
         try:
-            return list(ET.fromstring(text[text.index("<"):]).iter("node"))
-        except (ET.ParseError, ValueError):
+            found = list(ET.fromstring(text[text.index("<"):]).iter("node"))
+            stuck = [n for n in found if n.get("text", "").endswith("isn't responding")]
+            if stuck and "HyperEffects" not in stuck[0].get("text"):
+                # The slow emulator's own apps sometimes hang, and Android puts a dialog over ours.
+                wait = next(n for n in found if n.get("text") == "Wait")
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", wait.get("bounds")))
+                print("dismissing:", stuck[0].get("text"), flush=True)
+                sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+                time.sleep(1.5)
+                continue
+            return found
+        except (ET.ParseError, ValueError, StopIteration):
             time.sleep(1)
     return []
 
@@ -384,6 +394,22 @@ if at:
     check("a tap opens the card", big and big[3] - big[1] > at[3] - at[1] + 60, f"{at} to {big}")
 sh("cmd battery unplug")
 check("unplugging closes the island", wait_island(False, 15), island())
+plug()
+at = wait_island(True)
+if at:
+    time.sleep(.6)
+    at = island() or at
+    x, y = (at[0] + at[2]) // 2, (at[1] + at[3]) // 2
+    sh(f"input swipe {x} {y} {x} {y + 500} 900")
+    time.sleep(1)
+    shot("10-island-dragged")
+    to = island()
+    kept = [l for l in sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml").splitlines() if 'name="island"' in l]
+    check("a finger drags the island and it stays there", to and to[1] - at[1] > 300, f"{at} to {to}, {kept}")
+else:
+    check("a finger drags the island and it stays there", False, "not shown")
+sh("cmd battery unplug")
+wait_island(False, 15)
 time.sleep(1)
 
 # Off means off
