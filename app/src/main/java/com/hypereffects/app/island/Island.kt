@@ -8,6 +8,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.app.KeyguardManager
+import android.text.format.DateFormat
+import androidx.compose.runtime.mutableStateOf
 import android.view.Gravity
 import android.view.WindowManager
 import com.hypereffects.app.MainActivity
@@ -29,6 +32,15 @@ object Island : IslandView.Host {
     private var params: WindowManager.LayoutParams? = null
     private var windowType = 0
     private var open = false
+    /** While true a finger drags the island instead of opening it. */
+    private val movingState = mutableStateOf(false)
+    override var moving: Boolean
+        get() = movingState.value
+        set(value) {
+            movingState.value = value
+            if (value) open = false
+            main.post { refresh() }
+        }
     private var sources: IslandSources? = null
     private var weather: Weather? = null
 
@@ -57,7 +69,7 @@ object Island : IslandView.Host {
         if (!Prefs.islandEnabled) return
         context = host
         windowType = type
-        val v = IslandView(host, this)
+        val v = IslandView(host, this, floating = true)
         val lp = WindowManager.LayoutParams(
             1, 1, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -99,6 +111,7 @@ object Island : IslandView.Host {
         runCatching { v.context.getSystemService(WindowManager::class.java).removeViewImmediate(v) }
         context = null
         open = false
+        movingState.value = false
     }
 
     /** Takes changed settings. */
@@ -106,6 +119,7 @@ object Island : IslandView.Host {
         val v = view ?: return
         params?.let { position(it) }
         v.look = islandLook()
+        v.offset = Prefs.islandX
         weather?.settingsChanged()
         refresh()
     }
@@ -113,23 +127,43 @@ object Island : IslandView.Host {
     private fun position(lp: WindowManager.LayoutParams) {
         val c = context ?: return
         val d = c.resources.displayMetrics.density
-        // An ordinary overlay is drawn under the status bar, so it has to start below it.
-        val below = if (windowType == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) {
-            val id = c.resources.getIdentifier("status_bar_height", "dimen", "android")
-            if (id > 0) c.resources.getDimensionPixelSize(id) else (32 * d).toInt()
-        } else 0
-        lp.x = (Prefs.islandX * d).toInt()
-        lp.y = below + (Prefs.islandY * d).toInt()
+        lp.y = below(c) + (Prefs.islandY * d).toInt()
     }
+
+    /** An ordinary overlay is drawn under the status bar, so it has to start below it. */
+    private fun below(c: Context): Int {
+        if (windowType != WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) return 0
+        val id = c.resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) c.resources.getDimensionPixelSize(id) else (32 * c.resources.displayMetrics.density).toInt()
+    }
+
+    fun redraw() = main.post { refresh() }
+
+    /** Nothing private is readable on a locked screen. */
+    private fun guarded(e: IslandEvent, locked: Boolean) =
+        if (!locked || (e.kind.group != "Notifications" && e.kind.group != "Phone")) e
+        else e.copy(title = e.kind.label, text = "Unlock to see it", actions = emptyList(), icon = null, art = null, trailing = "", open = null)
+
+    /** What opening an idle island shows. */
+    private fun quick(c: Context) = IslandEvent(
+        Kind.HOUR, DateFormat.getTimeFormat(c).format(java.util.Date()), "Nothing happening right now", key = "quick",
+        actions = listOf(
+            IslandAction("Move", keepOpen = true) { moving = true },
+            IslandAction("Settings") { openSettings() },
+        ),
+    )
 
     private fun refresh() {
         val v = view ?: return
         val now = SystemClock.elapsedRealtime()
-        val all = queue.all(now)
-        if (all.isEmpty()) open = false
-        v.show(all.firstOrNull(), all.drop(1), queue.badge, open)
+        val locked = v.context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val all = queue.all(now).map { guarded(it, locked) }
+        val top = all.firstOrNull() ?: if (open) quick(v.context) else null
+        v.show(top, all.drop(1), queue.badge, open)
         val landscape = v.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        v.visibility = if ((landscape && Prefs.islandHideLandscape) || (all.isEmpty() && !Prefs.islandIdle)) android.view.View.GONE else android.view.View.VISIBLE
+        val hidden = (landscape && Prefs.islandHideLandscape) || (top == null && !Prefs.islandIdle)
+        v.visibility = if (hidden && !moving) android.view.View.GONE else android.view.View.VISIBLE
+        v.invalidate()
         main.removeCallbacks(refreshLater)
         queue.nextChange(now)?.let { main.postDelayed(refreshLater, it + 20) }
     }
@@ -138,13 +172,53 @@ object Island : IslandView.Host {
         val v = view ?: return
         val lp = params ?: return
         val d = v.resources.displayMetrics.density
-        val nw = (width * d).toInt().coerceAtMost(v.resources.displayMetrics.widthPixels)
+        val screen = v.resources.displayMetrics.widthPixels
+        // Off centre, an opening island needs the whole width; at rest the window hugs it again.
+        val wide = Prefs.islandX != 0f && (open || v.morphing)
+        val nw = if (wide) screen else (width * d).toInt().coerceAtMost(screen)
+        val nx = if (wide) 0 else (Prefs.islandX * d).toInt()
         val nh = (height * d).toInt()
-        if (nw == lp.width && nh == lp.height) return
+        if (nw == lp.width && nh == lp.height && nx == lp.x) return
         lp.width = nw
         lp.height = nh
+        lp.x = nx
+        update(v, lp)
+    }
+
+    private fun update(v: IslandView, lp: WindowManager.LayoutParams) {
         // Posted, because this can be asked for in the middle of drawing.
         main.post { if (view === v) runCatching { v.context.getSystemService(WindowManager::class.java).updateViewLayout(v, lp) } }
+    }
+
+    override fun dragged(dx: Float, dy: Float) {
+        val v = view ?: return
+        val lp = params ?: return
+        val m = v.resources.displayMetrics
+        val half = m.widthPixels / 2
+        lp.x = (lp.x + dx.toInt()).coerceIn(-half, half)
+        lp.y = (lp.y + dy.toInt()).coerceIn(-(40 * m.density).toInt(), m.heightPixels / 2)
+        update(v, lp)
+        v.offset = lp.x / m.density
+    }
+
+    /** A drag saves the new place. A tap without one finishes moving. */
+    override fun dropped(moved: Boolean) {
+        val v = view ?: return
+        val lp = params ?: return
+        if (!moved) {
+            moving = false
+            return
+        }
+        val d = v.resources.displayMetrics.density
+        Prefs.islandX = lp.x / d
+        Prefs.islandY = (lp.y - below(v.context)) / d
+    }
+
+    override fun touched() {
+        if (open) {
+            main.removeCallbacks(collapse)
+            main.postDelayed(collapse, 12_000)
+        }
     }
 
     private fun top() = queue.top(SystemClock.elapsedRealtime())
@@ -152,7 +226,6 @@ object Island : IslandView.Host {
     private fun act(action: String) {
         when (action) {
             "expand" -> {
-                if (top() == null) { openSettings(); return }
                 open = !open
                 queue.seen()
                 main.removeCallbacks(collapse)

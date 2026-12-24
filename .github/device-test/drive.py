@@ -563,6 +563,34 @@ if not LSPOSED:
     island_tap()
     shot("36-island-charging-open")
     sh("settings put secure accessibility_enabled 0")
+    time.sleep(2)
+
+    # Moving: drag it, tap to finish, then a tap must open it without changing its place
+    def place():
+        text = sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml")
+        return tuple(re.findall(r'name="island_[xy]" value="([-\d.]+)"', text))
+
+    page("ISLAND")
+    tap("Move the island", scroll=3)
+    sh("settings put secure accessibility_enabled 1")
+    time.sleep(4)
+    sh("input keyevent HOME")
+    time.sleep(2)
+    sh("input swipe 270 40 170 150 900")
+    time.sleep(2)
+    shot("37-island-moved")
+    moved = place()
+    check("the island can be dragged", len(moved) == 2 and any(float(n) != 0 for n in moved), moved)
+    sh("input tap 170 150")
+    time.sleep(1.5)
+    sh("input tap 170 150")
+    time.sleep(2)
+    shot("38-island-moved-open")
+    check("a tap leaves it where it was put", place() == moved, f"{moved} then {place()}")
+    sh("input tap 270 900")
+    time.sleep(2)
+    shot("39-island-moved-closed")
+    sh("settings put secure accessibility_enabled 0")
 
 sh("cmd battery reset")
 

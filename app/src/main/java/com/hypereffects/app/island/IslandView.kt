@@ -37,7 +37,7 @@ data class IslandLook(
     val alpha: Float = 1f,
     val bounce: Float = .72f,
     val speed: Float = 1f,
-    val shake: Boolean = true,
+    val shake: Boolean = false,
     val blur: Boolean = true,
     val gradient: Boolean = true,
     val haptic: Boolean = true,
@@ -47,13 +47,18 @@ data class IslandLook(
 
 /** Draws the island and turns touches into gestures. The host decides where it sits. */
 @SuppressLint("ViewConstructor")
-class IslandView(context: Context, private val host: Host) : View(context) {
+class IslandView(context: Context, private val host: Host, private val floating: Boolean = false) : View(context) {
     interface Host {
         fun tapped()
         fun doubleTapped()
         fun longPressed()
         fun swiped(sideways: Boolean, down: Boolean)
         fun outside()
+        fun touched() = Unit
+        val moving: Boolean get() = false
+        /** A finger moved the island by this many pixels. */
+        fun dragged(dx: Float, dy: Float) = Unit
+        fun dropped(moved: Boolean) = Unit
         /** The space the island needs has changed. In dp. */
         fun resize(width: Float, height: Float)
     }
@@ -73,6 +78,29 @@ class IslandView(context: Context, private val host: Host) : View(context) {
     private val w = Spring(look.style.shape.width)
     private val h = Spring(look.style.shape.height)
     private val content = Spring(1f)
+    /** Sideways place of the island's middle, in dp from the middle of the screen. */
+    private val shift = Spring(0f, 420f, 1f)
+    private val at = IntArray(2)
+    var offset = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            shift.value = value
+            shift.target = value
+            retarget()
+        }
+    private var downX = 0f
+    private var downY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
+    private var dragging = false
+
+    /** An open island slides in only as far as it must to stay on the screen. */
+    private fun shiftFor(width: Float): Float {
+        if (!expanded) return offset
+        val room = max(0f, (resources.displayMetrics.widthPixels / d - width) / 2 - 4)
+        return offset.coerceIn(-room, room)
+    }
     private var lastFrame = 0L
     private var shakeAt = -10_000L
     private val born = SystemClock.uptimeMillis()
@@ -119,8 +147,11 @@ class IslandView(context: Context, private val host: Host) : View(context) {
             Kind.TIMER, Kind.STOPWATCH -> 176f
             else -> if (e.actions.isEmpty()) 104f else 156f
         }
-        return min(screen - 16, 380f) to tall + if (s.style == CutStyle.NOTCH) 8f else 0f
+        // Everything starts below the resting pill, so the camera never covers it.
+        return min(screen - 16, 380f) to tall + max(0f, bh - 16)
     }
+
+    val morphing get() = !w.settled || !h.settled || !shift.settled || w.target != w.value || h.target != h.value
 
     private fun retarget() {
         val (tw, th) = wanted()
@@ -132,6 +163,7 @@ class IslandView(context: Context, private val host: Host) : View(context) {
         content.ratio = 1f
         w.target = tw
         h.target = th
+        shift.target = shiftFor(tw)
         // Room for both ends of the movement, the overshoot and the side bubbles.
         val bubbles = if (!expanded && others.isNotEmpty()) 2 * 44f * min(others.size, 2) else 0f
         host.resize(max(w.value, tw) * 1.1f + 12 + bubbles, max(h.value, th) * 1.1f + look.style.shape.top + 16)
@@ -141,10 +173,12 @@ class IslandView(context: Context, private val host: Host) : View(context) {
 
     /** A tiny shake and a flash of blur: the answer to every touch. */
     fun nudge() {
-        shakeAt = SystemClock.uptimeMillis()
         if (look.haptic) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        h.velocity -= 90f
-        w.velocity += 120f
+        if (look.shake) {
+            shakeAt = SystemClock.uptimeMillis()
+            h.velocity -= 90f
+            w.velocity += 120f
+        }
         invalidate()
     }
 
@@ -152,11 +186,12 @@ class IslandView(context: Context, private val host: Host) : View(context) {
         val now = SystemClock.uptimeMillis()
         val dt = if (lastFrame == 0L) .016f else (now - lastFrame) / 1000f
         lastFrame = now
-        val moving = !w.settled || !h.settled || !content.settled
+        val moving = !w.settled || !h.settled || !content.settled || !shift.settled
         w.step(dt)
         h.step(dt)
         content.step(dt)
-        if (moving && w.settled && h.settled) host.resize(w.value * 1.1f + 12 + bubbleRoom(), h.value * 1.1f + look.style.shape.top + 16)
+        shift.step(dt)
+        if (moving && w.settled && h.settled && shift.settled) host.resize(w.value * 1.1f + 12 + bubbleRoom(), h.value * 1.1f + look.style.shape.top + 16)
 
         val since = (now - shakeAt) / 1000f
         val shaking = since < .35f
@@ -167,7 +202,12 @@ class IslandView(context: Context, private val host: Host) : View(context) {
         val width = w.value * d
         val height = h.value * d
         val top = if (shape.style == CutStyle.NOTCH) 0f else shape.top * d
-        body.set(this.width / 2f - width / 2 + dx, top, this.width / 2f + width / 2 + dx, top + height)
+        // Placed by screen position, so it stays put while its window changes size.
+        val middle = if (floating) {
+            getLocationOnScreen(at)
+            resources.displayMetrics.widthPixels / 2f + shift.value * d - at[0]
+        } else this.width / 2f
+        body.set(middle - width / 2 + dx, top, middle + width / 2 + dx, top + height)
         buttons.clear()
         val e = event
         if (e == null && !look.showIdle) return
@@ -191,7 +231,16 @@ class IslandView(context: Context, private val host: Host) : View(context) {
         }
         rim(canvas, e)
 
-        if (e != null) {
+        if (host.moving) {
+            paint.shader = null
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2 * d
+            paint.color = 0xFF30D158.toInt()
+            canvas.drawPath(path, paint)
+            Glyphs.draw(canvas, Glyph.ARROW, body.centerX(), body.centerY(), 16 * d, 0xFF30D158.toInt())
+        }
+
+        if (e != null && !host.moving) {
             canvas.save()
             canvas.clipPath(path)
             val a = content.value.coerceIn(0f, 1f) * look.alpha
@@ -203,7 +252,7 @@ class IslandView(context: Context, private val host: Host) : View(context) {
 
         val alive = e != null && (e.playing || (expanded && e.kind.group == "Power") || (expanded && e.kind == Kind.RAIN) || look.style.finish == Finish.GLOW)
         when {
-            !w.settled || !h.settled || !content.settled || shaking || alive -> postInvalidateOnAnimation()
+            !w.settled || !h.settled || !content.settled || !shift.settled || shaking || alive -> postInvalidateOnAnimation()
             e?.time != null && e.time.frozenMs == null -> postInvalidateDelayed(250)
         }
     }
@@ -325,13 +374,14 @@ class IslandView(context: Context, private val host: Host) : View(context) {
         val pad = 20 * d
         val left = body.left + pad
         val right = body.right - pad
-        var y = body.top + (if (look.style.shape.style == CutStyle.NOTCH) look.style.shape.height + 4 else 18f) * d
+        var y = body.top + max(18f, look.style.shape.height * look.heightScale * look.scale + 2) * d
         val icon = 44 * d
         lead(c, e, left + icon / 2, y + icon / 2, icon, a)
         val tx = left + icon + 12 * d
         val time = trailing(e)
-        val big = e.time != null
+        val big = e.time != null && e.kind != Kind.MUSIC
         val room = right - tx - if (time.isEmpty()) 0f else if (big) 130 * d else 64 * d
+        val playedMs = e.time?.millis(System.currentTimeMillis())
         write(c, e.title, tx, y + 19 * d, 16f, -1, a, room, bold = true)
         write(c, e.text, tx, y + 39 * d, 13f, 0xB3FFFFFF.toInt(), a, room)
         if (e.kind == Kind.MUSIC) equaliser(c, e, right - 14 * d, y + icon / 2, a, now)
@@ -355,7 +405,7 @@ class IslandView(context: Context, private val host: Host) : View(context) {
                 }
                 write(c, line, body.centerX(), y + 8 * d, 13f, 0x99FFFFFF.toInt(), a, body.width() - pad * 2, Paint.Align.CENTER)
             }
-            else -> e.level?.let { level ->
+            else -> (if (e.length > 0 && playedMs != null) playedMs / e.length.toFloat() else e.level)?.let { level ->
                 paint.shader = null
                 paint.style = Paint.Style.FILL
                 paint.color = 0x33FFFFFF
@@ -441,6 +491,29 @@ class IslandView(context: Context, private val host: Host) : View(context) {
         },
     )
 
+    private fun drag(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = e.rawX; downY = e.rawY; lastX = e.rawX; lastY = e.rawY
+                dragging = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging && abs(e.rawX - downX) + abs(e.rawY - downY) < 6 * d) return true
+                dragging = true
+                host.dragged(e.rawX - lastX, e.rawY - lastY)
+                lastX = e.rawX
+                lastY = e.rawY
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> host.dropped(dragging)
+        }
+        return true
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        invalidate()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) {
@@ -450,8 +523,10 @@ class IslandView(context: Context, private val host: Host) : View(context) {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             // The clear margin around the island isn't part of it.
             if (!RectF(body).apply { inset(-10 * d, -10 * d) }.contains(e.x, e.y)) return false
-            nudge()
+            host.touched()
+            if (!host.moving) nudge()
         }
+        if (host.moving) return drag(e)
         return gestures.onTouchEvent(e)
     }
 }

@@ -1,6 +1,7 @@
 package com.hypereffects.app.ui
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -24,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,13 +34,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.hypereffects.app.core.Prefs
+import com.hypereffects.app.core.Root
 import com.hypereffects.app.island.ChargeFx
+import com.hypereffects.app.island.CutStyle
 import com.hypereffects.app.island.Glyph
+import com.hypereffects.app.island.Island
 import com.hypereffects.app.island.IslandAccess
 import com.hypereffects.app.island.IslandAction
 import com.hypereffects.app.island.IslandEvent
@@ -51,6 +57,8 @@ import com.hypereffects.app.island.LiveTime
 import com.hypereffects.app.island.RainAhead
 import com.hypereffects.app.island.Weather
 import com.hypereffects.app.island.islandLook
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** A sample of each kind of thing, to try the island without waiting for it to happen. */
 private fun sample(kind: Kind, context: android.content.Context): IslandEvent = when (kind) {
@@ -113,10 +121,25 @@ private fun Preview() {
     }
 }
 
+/** Adds the island to the enabled accessibility services, keeping the ones already there. */
+private suspend fun turnOnAccess(context: android.content.Context): Boolean {
+    val name = ComponentName(context, IslandAccess::class.java).flattenToString()
+    val script = """
+        appops set ${context.packageName} ACCESS_RESTRICTED_SETTINGS allow 2>/dev/null
+        cur=${'$'}(settings get secure enabled_accessibility_services) || exit 1
+        [ "${'$'}cur" = null ] && cur=
+        case ":${'$'}cur:" in *":$name:"*) ;; *) cur="${'$'}{cur:+${'$'}cur:}$name" ;; esac
+        settings put secure enabled_accessibility_services "${'$'}cur" && settings put secure accessibility_enabled 1
+    """.trimIndent()
+    return Root.sh(script, 45).ok
+}
+
 @Composable
 fun IslandScreen() {
     val context = LocalContext.current
     val toast = LocalToast.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
     var overlay by remember { mutableStateOf(false) }
     var access by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf(false) }
@@ -148,6 +171,39 @@ fun IslandScreen() {
                     Prefs.islandEnabled = it
                     if (it && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
+                SwitchRow("Permanent island", Prefs.islandIdle, "Stays on screen when nothing is happening. Off: it only appears for events.") { Prefs.islandIdle = it }
+            }
+        }
+        item {
+            Group("Place it over your camera") {
+                SwitchRow("Move the island", Island.moving, "Drag it where you want, then tap it once to finish") {
+                    if (it && !Prefs.islandEnabled) toast("Turn on the island first") else Island.moving = it
+                }
+                NavRow("Snap to my camera", "Centres it on the camera cutout") {
+                    val screen = context.resources.displayMetrics
+                    val hole = view.rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull { it.top < screen.heightPixels / 4 }
+                    if (hole == null) toast("This phone doesn't report a camera cutout. Move it by hand.") else {
+                        val style = IslandStyles.find(Prefs.islandStyle).shape
+                        val tall = style.height * Prefs.islandHeight * Prefs.islandScale
+                        Prefs.islandX = (hole.exactCenterX() - screen.widthPixels / 2f) / screen.density
+                        Prefs.islandY = if (style.style == CutStyle.NOTCH) 0f else hole.exactCenterY() / screen.density - tall / 2 - style.top
+                        toast(if (access) "Placed on your camera" else "Placed. Turn on Accessibility so it can reach the camera.")
+                    }
+                }
+                if (!access) {
+                    InfoRow("It can't reach the camera yet", "Android keeps the island under the status bar until Accessibility is on.")
+                    NavRow("Turn it on with root", "One tap on a rooted phone") {
+                        scope.launch {
+                            val ok = turnOnAccess(context)
+                            delay(1500)
+                            access = IslandAccess.running != null
+                            resumed++
+                            toast(if (ok) "Accessibility is on" else "Root didn't work. Turn it on in Accessibility settings.")
+                        }
+                    }
+                    NavRow("Turn it on in settings", "Choose \"HyperEffects island\"") { go(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+                }
+                NavRow("Put it back in the middle") { Prefs.islandX = 0f; Prefs.islandY = 0f }
             }
         }
         item { Preview() }
@@ -171,8 +227,8 @@ fun IslandScreen() {
                 SliderRow("Size", Prefs.islandScale, .6f..1.6f, ::percent) { Prefs.islandScale = it }
                 SliderRow("Width", Prefs.islandWidth, .5f..1.8f, ::percent) { Prefs.islandWidth = it }
                 SliderRow("Height", Prefs.islandHeight, .6f..1.6f, ::percent) { Prefs.islandHeight = it }
-                SliderRow("Left or right", Prefs.islandX, -160f..160f, { "${it.toInt()}" }) { Prefs.islandX = it }
-                SliderRow("Up or down", Prefs.islandY, -20f..80f, { "${it.toInt()}" }) { Prefs.islandY = it }
+                SliderRow("Left or right", Prefs.islandX, -220f..220f, { "${it.toInt()}" }) { Prefs.islandX = it }
+                SliderRow("Up or down", Prefs.islandY, -40f..200f, { "${it.toInt()}" }) { Prefs.islandY = it }
                 SliderRow("Opacity", Prefs.islandAlpha, .3f..1f, ::percent) { Prefs.islandAlpha = it }
             }
         }
@@ -193,7 +249,6 @@ fun IslandScreen() {
                 ChoiceRow("Double-tap", actions, Prefs.islandDouble) { Prefs.islandDouble = it }
                 ChoiceRow("Press and hold", actions, Prefs.islandLong, "Swipe sideways to dismiss, down to open, up to close") { Prefs.islandLong = it }
                 IntSliderRow("Short events stay", Prefs.islandSeconds, 2..15, label = { "$it s" }) { Prefs.islandSeconds = it }
-                SwitchRow("Show when nothing is happening", Prefs.islandIdle) { Prefs.islandIdle = it }
                 SwitchRow("Hide in landscape", Prefs.islandHideLandscape) { Prefs.islandHideLandscape = it }
             }
         }

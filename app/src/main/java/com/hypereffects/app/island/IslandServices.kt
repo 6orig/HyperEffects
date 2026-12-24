@@ -81,6 +81,11 @@ class IslandService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Island.apply()
+    }
+
     companion object {
         @Volatile private var running = false
 

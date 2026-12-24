@@ -96,6 +96,8 @@ data class IslandEvent(
     /** Rain per quarter hour in millimetres. */
     val bars: List<Float> = emptyList(),
     val playing: Boolean = false,
+    /** Length of a song in milliseconds. */
+    val length: Long = 0,
     val open: (() -> Unit)? = null,
 )
 

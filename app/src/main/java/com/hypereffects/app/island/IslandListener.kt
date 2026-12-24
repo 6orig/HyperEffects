@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Chronometer
 import android.widget.FrameLayout
+import kotlin.math.abs
 import androidx.core.graphics.drawable.toBitmap
 
 /** Reads notifications, which is also how timers from the clock app and music players are followed. */
@@ -65,6 +66,7 @@ class IslandListener : NotificationListenerService() {
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val x = n.extras
         if (x.containsKey(Notification.EXTRA_MEDIA_SESSION)) return // music is followed through its session
+        if (n.visibility == Notification.VISIBILITY_SECRET) return
         val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val body = x.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
         val app = label(sbn.packageName)
@@ -117,12 +119,17 @@ class IslandListener : NotificationListenerService() {
         if (x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)) return LiveTime(n.`when`, x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
         @Suppress("DEPRECATION")
         val views = n.contentView ?: n.headsUpContentView ?: n.bigContentView
+        val words = n.actions.orEmpty().joinToString(" ") { it.title?.toString().orEmpty() }.lowercase()
+        // A stopped chronometer looks like a running one, so the Resume button is what gives a pause away.
+        val paused = listOf("resume", "start", "继续", "繼續", "استئناف").any { it in words }
         val found = views?.let { runCatching { chronometer(it.apply(this, FrameLayout(this))) }.getOrNull() }
         if (found != null) {
             val ahead = found.base - SystemClock.elapsedRealtime()
-            return LiveTime(System.currentTimeMillis() + ahead, found.isCountDown)
+            return LiveTime(System.currentTimeMillis() + ahead, found.isCountDown, if (paused) abs(ahead) else null)
         }
-        // A paused timer has only text, such as "04:59".
+        // A paused timer has only text, such as "04:59". Without timer buttons a time is just a time of day,
+        // as in "Upcoming alarm 7:00".
+        if (!paused && n.category != Notification.CATEGORY_STOPWATCH) return null
         val m = Regex("""(\d+:)?\d{1,2}:\d{2}""").find("$title $body") ?: return null
         val seconds = m.value.split(':').fold(0L) { s, p -> s * 60 + p.toLong() }
         return LiveTime(0, countDown = true, frozenMs = seconds * 1000)
@@ -179,7 +186,8 @@ class IslandListener : NotificationListenerService() {
             IslandEvent(
                 Kind.MUSIC, data.getString(MediaMetadata.METADATA_KEY_TITLE) ?: label(c.packageName),
                 data.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), key = key, ongoing = true, playing = playing,
-                art = small, accent = accent, level = if (length > 0) (at.toFloat() / length).coerceIn(0f, 1f) else null,
+                art = small, accent = accent, length = length,
+                time = LiveTime(System.currentTimeMillis() - at, countDown = false, frozenMs = if (playing) null else at),
                 actions = listOf(
                     IslandAction("Previous", Glyph.PREVIOUS, true) { t.skipToPrevious() },
                     IslandAction(if (playing) "Pause" else "Play", if (playing) Glyph.PAUSE else Glyph.PLAY, true) { if (playing) t.pause() else t.play() },

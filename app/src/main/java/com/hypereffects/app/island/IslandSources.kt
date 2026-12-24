@@ -81,6 +81,7 @@ class IslandSources(private val app: Context) {
             if (i.action == Intent.ACTION_BATTERY_CHANGED) return battery(i)
             // Sticky broadcasts replay the present state on registering, which isn't an event.
             if (isInitialStickyBroadcast) return
+            if (i.action == Intent.ACTION_SCREEN_ON || i.action == Intent.ACTION_SCREEN_OFF || i.action == Intent.ACTION_USER_PRESENT) Island.redraw()
             when (i.action) {
                 Intent.ACTION_USER_PRESENT -> say(Kind.UNLOCK, "Unlocked", trailing = "${level}%")
                 Intent.ACTION_TIME_TICK -> {
@@ -191,7 +192,7 @@ class IslandSources(private val app: Context) {
     fun start() {
         val filter = IntentFilter().apply {
             listOf(
-                Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_USER_PRESENT, Intent.ACTION_TIME_TICK, Intent.ACTION_TIMEZONE_CHANGED,
+                Intent.ACTION_BATTERY_CHANGED, Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON, Intent.ACTION_SCREEN_OFF, Intent.ACTION_TIME_TICK, Intent.ACTION_TIMEZONE_CHANGED,
                 AudioManager.RINGER_MODE_CHANGED_ACTION, "android.media.VOLUME_CHANGED_ACTION", NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED,
                 PowerManager.ACTION_POWER_SAVE_MODE_CHANGED, Intent.ACTION_AIRPLANE_MODE_CHANGED, AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED,
             ).forEach(::addAction)
