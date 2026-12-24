@@ -42,7 +42,7 @@ class Project(val id: String, val name: String, val about: String, val scene: Va
 }
 
 object Studio {
-    private fun opts(s: String) = s.split(',').map { it.trim().split('=').let { p -> p[0] to p.getOrElse(1) { p[0].replaceFirstChar(Char::uppercase) } } }
+    internal fun opts(s: String) = s.split(',').map { it.trim().split('=').let { p -> p[0] to p.getOrElse(1) { p[0].replaceFirstChar(Char::uppercase) } } }
 
     val shapes = opts(
         "circle,polygon,star,flower,gear,heart,bolt=Lightning bolt,drop,leaf,moon,cross,arrow,butterfly,infinity,squircle,blob,spiral,line,wave,zigzag,square_wave=Square wave,heartbeat," +
@@ -371,7 +371,7 @@ Sketched line of light|shape=lissajous;sides=3;depth=.4;style=line;neon=1;width=
 """)
 
     /** Reads "key=value;key=value", the short form the ready-made animations are written in. */
-    private fun values(of: Controls, text: String): Values = text.split(';').filter { it.isNotBlank() }.fold(of.empty()) { v, part ->
+    internal fun values(of: Controls, text: String): Values = text.split(';').filter { it.isNotBlank() }.fold(of.empty()) { v, part ->
         val key = part.substringBefore('=').trim()
         val raw = part.substringAfter('=').trim()
         val c = requireNotNull(of.byKey[key]) { "No control called $key" }

@@ -1,5 +1,6 @@
 package com.hypereffects.app.island
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -12,6 +13,8 @@ import android.app.KeyguardManager
 import android.text.format.DateFormat
 import androidx.compose.runtime.mutableStateOf
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import com.hypereffects.app.MainActivity
 import com.hypereffects.app.core.AppLog
@@ -29,7 +32,11 @@ object Island : IslandView.Host {
     private val queue = IslandQueue()
     private var context: Context? = null
     private var view: IslandView? = null
+    /** The window that takes touches. */
     private var params: WindowManager.LayoutParams? = null
+    /** With accessibility on, the drawing has a window of its own that never changes size, so it can't jump. */
+    private var canvas: WindowManager.LayoutParams? = null
+    private var touch: View? = null
     private var windowType = 0
     private var open = false
     /** While true a finger drags the island instead of opening it. */
@@ -77,27 +84,64 @@ object Island : IslandView.Host {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT,
         )
+        place(lp, "HyperEffects island")
+        // Only a trusted overlay may be untouchable and still fully opaque.
+        val split = type == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        val drawing = if (!split) null else WindowManager.LayoutParams().also {
+            it.copyFrom(lp)
+            place(it, "HyperEffects island drawing")
+            it.flags = it.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            it.width = WindowManager.LayoutParams.MATCH_PARENT
+            it.height = (420 * host.resources.displayMetrics.density).toInt()
+        }
+        params = lp
+        canvas = drawing
+        position(lp)
+        drawing?.y = lp.y
+        val catcher = if (split) catcher(host, v) else null
+        try {
+            val wm = host.getSystemService(WindowManager::class.java)
+            if (drawing != null && catcher != null) {
+                wm.addView(v, drawing)
+                wm.addView(catcher, lp)
+            } else wm.addView(v, lp)
+        } catch (e: Exception) {
+            AppLog.e("island", "Couldn't show the island", e)
+            runCatching { host.getSystemService(WindowManager::class.java).removeViewImmediate(v) }
+            return
+        }
+        touch = catcher
+        view = v
+        sources = IslandSources(host.applicationContext).also { it.start() }
+        weather = Weather(host.applicationContext).also { it.start() }
+        apply()
+        IslandListener.rescan()
+    }
+
+    private fun place(lp: WindowManager.LayoutParams, name: String) {
         lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        lp.title = "HyperEffects island"
+        lp.title = name
+        lp.windowAnimations = 0
         if (Build.VERSION.SDK_INT >= 30) {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             lp.fitInsetsTypes = 0
         } else if (Build.VERSION.SDK_INT >= 28) {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
-        params = lp
-        position(lp)
-        try {
-            host.getSystemService(WindowManager::class.java).addView(v, lp)
-        } catch (e: Exception) {
-            AppLog.e("island", "Couldn't show the island", e)
-            return
+    }
+
+    /** An invisible window over the pill that hands its touches to the drawing. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun catcher(c: Context, v: IslandView) = View(c).apply {
+        val at = IntArray(2)
+        setOnTouchListener { _, e ->
+            v.getLocationOnScreen(at)
+            val copy = MotionEvent.obtain(e)
+            copy.setLocation(e.rawX - at[0], e.rawY - at[1])
+            v.dispatchTouchEvent(copy)
+            copy.recycle()
+            true
         }
-        view = v
-        sources = IslandSources(host.applicationContext).also { it.start() }
-        weather = Weather(host.applicationContext).also { it.start() }
-        apply()
-        IslandListener.rescan()
     }
 
     fun detach(host: Context? = null) {
@@ -108,7 +152,11 @@ object Island : IslandView.Host {
         weather?.stop()
         main.removeCallbacks(refreshLater)
         main.removeCallbacks(collapse)
-        runCatching { v.context.getSystemService(WindowManager::class.java).removeViewImmediate(v) }
+        val wm = v.context.getSystemService(WindowManager::class.java)
+        touch?.let { runCatching { wm.removeViewImmediate(it) } }
+        touch = null
+        canvas = null
+        runCatching { wm.removeViewImmediate(v) }
         context = null
         open = false
         movingState.value = false
@@ -117,7 +165,7 @@ object Island : IslandView.Host {
     /** Takes changed settings. */
     fun apply() {
         val v = view ?: return
-        params?.let { position(it) }
+        params?.let { position(it); update(v, it) }
         v.look = islandLook()
         v.offset = Prefs.islandX
         weather?.settingsChanged()
@@ -162,7 +210,8 @@ object Island : IslandView.Host {
         v.show(top, all.drop(1), queue.badge, open)
         val landscape = v.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val hidden = (landscape && Prefs.islandHideLandscape) || (top == null && !Prefs.islandIdle)
-        v.visibility = if (hidden && !moving) android.view.View.GONE else android.view.View.VISIBLE
+        v.visibility = if (hidden && !moving) View.GONE else View.VISIBLE
+        touch?.visibility = v.visibility
         v.invalidate()
         main.removeCallbacks(refreshLater)
         queue.nextChange(now)?.let { main.postDelayed(refreshLater, it + 20) }
@@ -173,10 +222,10 @@ object Island : IslandView.Host {
         val lp = params ?: return
         val d = v.resources.displayMetrics.density
         val screen = v.resources.displayMetrics.widthPixels
-        // Off centre, an opening island needs the whole width; at rest the window hugs it again.
-        val wide = Prefs.islandX != 0f && (open || v.morphing)
+        // A single window needs the whole width to open off centre. The touch window just follows the pill.
+        val wide = touch == null && v.offset != 0f && (open || v.morphing)
         val nw = if (wide) screen else (width * d).toInt().coerceAtMost(screen)
-        val nx = if (wide) 0 else (Prefs.islandX * d).toInt()
+        val nx = if (wide) 0 else ((if (touch != null) v.place else v.offset) * d).toInt()
         val nh = (height * d).toInt()
         if (nw == lp.width && nh == lp.height && nx == lp.x) return
         lp.width = nw
@@ -187,7 +236,16 @@ object Island : IslandView.Host {
 
     private fun update(v: IslandView, lp: WindowManager.LayoutParams) {
         // Posted, because this can be asked for in the middle of drawing.
-        main.post { if (view === v) runCatching { v.context.getSystemService(WindowManager::class.java).updateViewLayout(v, lp) } }
+        main.post {
+            if (view !== v) return@post
+            val wm = v.context.getSystemService(WindowManager::class.java)
+            val drawing = canvas
+            runCatching { wm.updateViewLayout(touch ?: v, lp) }
+            if (drawing != null && drawing.y != lp.y) {
+                drawing.y = lp.y
+                runCatching { wm.updateViewLayout(v, drawing) }
+            }
+        }
     }
 
     override fun dragged(dx: Float, dy: Float) {
@@ -213,6 +271,8 @@ object Island : IslandView.Host {
         Prefs.islandX = lp.x / d
         Prefs.islandY = (lp.y - below(v.context)) / d
     }
+
+    override val waitsForDouble get() = Prefs.islandDouble != "none"
 
     override fun touched() {
         if (open) {
@@ -243,7 +303,7 @@ object Island : IslandView.Host {
         val c = context ?: return
         open = false
         runCatching {
-            c.startActivity(Intent(c, MainActivity::class.java).setAction("com.hypereffects.app.open.ISLAND").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            c.startActivity(Intent(c, MainActivity::class.java).setAction("com.hypereffects.app.open.LIVE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 

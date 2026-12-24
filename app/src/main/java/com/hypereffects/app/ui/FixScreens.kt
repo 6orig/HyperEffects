@@ -1,5 +1,6 @@
 package com.hypereffects.app.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -63,6 +64,7 @@ fun FixScreen(back: () -> Unit, open: (Page) -> Unit) {
     var checks by remember { mutableStateOf<List<Check>?>(null) }
     var round by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
+    var all by rememberSaveable { mutableStateOf(false) }
 
     // Re-check on return, since most fixes happen in Android's own settings.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { round++ }
@@ -111,7 +113,8 @@ fun FixScreen(back: () -> Unit, open: (Page) -> Unit) {
         item {
             if (list == null) CircularProgressIndicator(Modifier.padding(16.dp))
             else Group("Checks") {
-                list.sortedByDescending { it.health.ordinal }.forEach { c ->
+                val passed = list.count { it.health == Health.OK }
+                list.filter { it.health != Health.OK }.sortedByDescending { it.health.ordinal }.plus(if (all) list.filter { it.health == Health.OK } else emptyList()).forEach { c ->
                     CheckRow(c) {
                         scope.launch {
                             c.fix?.invoke(context)?.let(toast)
@@ -119,6 +122,7 @@ fun FixScreen(back: () -> Unit, open: (Page) -> Unit) {
                         }
                     }
                 }
+                if (passed > 0) FoldRow("$passed passed", if (all) "Hide them again" else "Show what was checked", null, all) { all = !all }
             }
         }
         item {

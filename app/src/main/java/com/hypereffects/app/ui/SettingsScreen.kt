@@ -68,7 +68,8 @@ fun SettingsScreen(open: (Page) -> Unit) {
             Group("When you plug in") {
                 SwitchRow("Show an animation", Prefs.animationsEnabled) { Prefs.animationsEnabled = it }
                 ChoiceRow("On the lock screen", listOf("full" to "Full screen", "none" to "Nothing"), Prefs.lockedMode) { Prefs.lockedMode = it }
-                ChoiceRow("While using the phone", listOf("full" to "Full screen", "pill" to "Small pill", "none" to "Nothing"), Prefs.unlockedMode, "The pill floats on top without interrupting you") { Prefs.unlockedMode = it }
+                ChoiceRow("While using the phone", listOf("full" to "Full screen", "pill" to "Island", "none" to "Nothing"), Prefs.unlockedMode, "The island floats on top without interrupting you") { Prefs.unlockedMode = it }
+                if (Prefs.unlockedMode == "pill") NavRow("Edit the island", "Place, look and touch") { open(Page.ISLAND) }
                 SwitchRow("Wake the screen", Prefs.wakeScreen) { Prefs.wakeScreen = it }
                 SwitchRow("Turn the screen off afterwards", Prefs.sleepAfter, "If it was off before. Needs root.") { Prefs.sleepAfter = it }
                 SwitchRow("Hide the phone's own animation", Prefs.hideStockAnimation, "Needs LSPosed") { Prefs.hideStockAnimation = it }

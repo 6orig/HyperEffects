@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SmartButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -101,7 +102,12 @@ fun HomeScreen(open: (Page) -> Unit) {
                 Tile("Choose sound", if (Prefs.shuffleSound) "Shuffling" else SoundPlayer.name(Prefs.soundConnect), Icons.Rounded.LibraryMusic, MaterialTheme.colorScheme.tertiaryContainer, Modifier.weight(1f)) { open(Page.SOUND) }
             }
         }
-        item { Group { NavRow("Make your own animation", "${Presets.all.size} to start from, or a blank page", Icons.Rounded.Brush) { makeRequest.value = true; open(Page.ANIMATION) } } }
+        item {
+            Group {
+                NavRow("Island", if (Prefs.unlockedMode == "pill") "On while you use the phone" else "Off. A small charging display that floats over other apps.", Icons.Rounded.SmartButton) { open(Page.ISLAND) }
+                NavRow("Make your own animation", "${Presets.all.size} to start from, or a blank page", Icons.Rounded.Brush) { makeRequest.value = true; open(Page.ANIMATION) }
+            }
+        }
         item { StatusCard() }
         item { BatteryCard(battery) }
         item {

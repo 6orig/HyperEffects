@@ -59,12 +59,22 @@ def check(name, ok, detail=""):
 
 
 def nodes():
-    for _ in range(3):
+    for _ in range(5):
         sh("uiautomator dump /data/local/tmp/ui.xml")
         text = sh("cat /data/local/tmp/ui.xml")
         try:
-            return list(ET.fromstring(text[text.index("<"):]).iter("node"))
-        except (ET.ParseError, ValueError):
+            found = list(ET.fromstring(text[text.index("<"):]).iter("node"))
+            stuck = [n for n in found if n.get("text", "").endswith("isn't responding")]
+            if stuck and "HyperEffects" not in stuck[0].get("text"):
+                # The slow emulator's own apps sometimes hang, and Android puts a dialog over ours.
+                wait = next(n for n in found if n.get("text") == "Wait")
+                x1, y1, x2, y2 = map(int, re.findall(r"\d+", wait.get("bounds")))
+                print("dismissing:", stuck[0].get("text"), flush=True)
+                sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+                time.sleep(1.5)
+                continue
+            return found
+        except (ET.ParseError, ValueError, StopIteration):
             time.sleep(1)
     return []
 
@@ -318,19 +328,90 @@ sh("locksettings clear --old 1234")
 sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 time.sleep(2)
 
-# Back to a preset for the pill
+# Back to a preset for the island
 page("ANIMATION")
 tap("Liquid Glass", exact=False, scroll=5)
 sh(f"am start -W -n {PKG}/.MainActivity")
 time.sleep(1.5)
 tap("Settings")
-tap("Small pill", scroll=2)
+tap("Island", scroll=2)
+sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
+page("ISLAND")
+shot("10-island-page")
+check("the island page opens", find("Use the island") and find("147 settings", exact=False), [n.get("text") for n in nodes() if n.get("text")][:12])
+
+
+def island():
+    """Position and size of the island's window, or None."""
+    text = sh("dumpsys window windows")
+    if "HyperEffects island" not in text:
+        return None
+    part = text[text.index("HyperEffects island"):]
+    m = re.search(r"frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", part)
+    return tuple(map(int, m.groups())) if m else (0, 0, 0, 0)
+
+
+def wait_island(there, seconds=12):
+    end = time.time() + seconds
+    while time.time() < end:
+        at = island()
+        if bool(at) == there:
+            return at or True
+        time.sleep(.4)
+    return None
+
+
+tap("Place")
+time.sleep(1)
+shot("10-island-place")
+tap("Bottom right")
+at = wait_island(True)
+check("choosing a place shows the island there", at and at[2] > 540 and at[3] > 1200, at)
+shot("10-island-moved")
+wait_island(False)
+kept = sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml")
+check("the place is kept as X and Y", "&quot;x&quot;:500" in kept and "&quot;y&quot;:500" in kept, [l for l in kept.splitlines() if "island" in l])
+tap("Top")
+time.sleep(1)
+wait_island(False)
+tap("Looks")
+time.sleep(1)
+tap("On screen")
+check("the test button shows the island", wait_island(True), "")
+shot("10-island-try")
 sh("input keyevent HOME")
+wait_island(False, 20)
 time.sleep(1)
 plug()
-shot("10-pill")
-check("pill floats over other apps", "HyperEffects pill" in sh("dumpsys window windows"), "")
+at = wait_island(True)
+shot("10-island")
+check("the island floats over other apps", at and at[1] < 60, f"{at} {sh('dumpsys window | grep -i -m3 statusBars')}")
+if at:
+    at = island() or at  # it has settled by now
+    x, y = (at[0] + at[2]) // 2, (at[1] + at[3]) // 2
+    sh(f"input tap {x} {y}")
+    time.sleep(1.4)
+    shot("10-island-card")
+    big = island()
+    check("a tap opens the card", big and big[3] - big[1] > at[3] - at[1] + 60, f"{at} to {big}")
 sh("cmd battery unplug")
+check("unplugging closes the island", wait_island(False, 15), island())
+plug()
+at = wait_island(True)
+if at:
+    time.sleep(.6)
+    at = island() or at
+    x, y = (at[0] + at[2]) // 2, (at[1] + at[3]) // 2
+    sh(f"input swipe {x} {y} {x} {y + 500} 900")
+    time.sleep(1)
+    shot("10-island-dragged")
+    to = island()
+    kept = [l for l in sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml").splitlines() if 'name="island"' in l]
+    check("a finger drags the island and it stays there", to and to[1] - at[1] > 300, f"{at} to {to}, {kept}")
+else:
+    check("a finger drags the island and it stays there", False, "not shown")
+sh("cmd battery unplug")
+wait_island(False, 15)
 time.sleep(1)
 
 # Off means off
@@ -373,11 +454,25 @@ if LSPOSED:
     time.sleep(20)
     shot("12-finder")
     check("hook finder lists SystemUI methods", find("Found in SystemUI"), "")
+crash = sh(f"logcat -d -b crash | grep -A12 'Process: {PKG}' | head -30")
+check("the app never crashed", "Process:" not in crash, crash)
+# X and Y of the full-screen animation
+page("ANIMATION")
+sh("input swipe 270 400 270 1000 150; input swipe 270 400 270 1000 150")
+time.sleep(1)
+shot("12-animation-page")
+tap("Customise look", scroll=2)
+tap("Top left", scroll=6)
+shot("12-animation-place")
+kept = sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml | grep anim_")
+check("the full-screen animation moves too", 'name="anim_x" value="-500.0"' in kept and 'name="anim_y" value="-500.0"' in kept, kept)
+run_preset("material_you", "12-animation-moved")
+tap("Middle", scroll=1)
 # The editor: make one, change it, use it
 sh(f"am start -W -n {PKG}/.MainActivity")
 time.sleep(1.5)
 tap("Settings")
-for _ in range(6):  # the pill was on; go back to full screen, which leaves the default or "full" in the settings
+for _ in range(6):  # the island was on; go back to full screen, which leaves the default or "full" in the settings
     if '"unlocked_mode">pill' not in sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml"):
         break
     sh("input swipe 270 400 270 1000 150")  # the page remembers where it was scrolled to
@@ -512,10 +607,10 @@ if not LSPOSED:
     sh(f"am force-stop {PKG}")
     sh("cmd battery unplug; cmd battery set temp 250")
     sh(f"appops set {PKG} ACCESS_RESTRICTED_SETTINGS allow")
-    page("ISLAND")
+    page("LIVE")
     time.sleep(2)
     shot("30-island-screen")
-    tap("Turn on the island", scroll=3)
+    tap("Turn on the live island", scroll=3)
     for n, chip in enumerate(("Charger connected", "Rain is coming", "Timer")):
         tap(chip, scroll=3)
         time.sleep(1.5)
@@ -570,7 +665,7 @@ if not LSPOSED:
         text = sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml")
         return tuple(re.findall(r'name="island_[xy]" value="([-\d.]+)"', text))
 
-    page("ISLAND")
+    page("LIVE")
     tap("Move the island", scroll=3)
     sh("settings put secure accessibility_enabled 1")
     time.sleep(4)

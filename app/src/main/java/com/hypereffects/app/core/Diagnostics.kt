@@ -31,14 +31,14 @@ class Check(
 )
 
 object Diagnostics {
-    private fun open(action: String, withPackage: Boolean = true): suspend (Context) -> String? = { c ->
+    internal fun open(action: String, withPackage: Boolean = true): suspend (Context) -> String? = { c ->
         val i = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (withPackage) i.data = Uri.parse("package:${c.packageName}")
         runCatching { c.startActivity(i) }.exceptionOrNull()?.let { "This phone doesn't have that settings page" }
     }
 
     /** Uses root when it's there, otherwise opens the matching settings page. */
-    private fun grant(action: String, withPackage: Boolean = true): suspend (Context) -> String? = { c ->
+    internal fun grant(action: String, withPackage: Boolean = true): suspend (Context) -> String? = { c ->
         if (Root.granted) withContext(Dispatchers.IO) { Root.grantAll(c); null } else open(action, withPackage)(c)
     }
 
@@ -76,7 +76,7 @@ object Diagnostics {
         })
         add(hookCheck(server, Engine.SERVER, "Mutes the stock charging sound", rooted, "Reboot") { Root.sh("svc power reboot || reboot"); null })
         if ((ui != null || server != null) && listOfNotNull(ui, server).any { !it.configReadable }) add(
-            Check("Settings reach the hooks", "The hooks haven't received your settings, so they stay idle", Health.FAIL, "Send again", true) { Prefs.syncHooks(); Engine.ping(it); "Settings sent. Reboot if this comes back." },
+            Check("Settings reach the hooks", "The hooks haven't received your settings, so they stay idle", Health.FAIL, "Send again", true) { Prefs.syncHooks(force = true); Engine.ping(it); "Settings sent. Reboot if this comes back." },
         )
         (ui?.failures.orEmpty() + server?.failures.orEmpty()).takeIf { it.isNotEmpty() }?.let { add(Check("Hook details", it.joinToString("\n"), Health.INFO)) }
         if (Engine.wantsService(c)) add(
@@ -91,10 +91,10 @@ object Diagnostics {
                 else -> Check("Root", "Not granted. Needed for one-tap fixes, and to mute the stock sound without LSPosed.", Health.INFO, "Ask for root") { if (Root.request()) null else "No root access. Allow HyperEffects in your root manager." }
             },
         )
-        val needsOverlay = Engine.wantsService(c) || Prefs.unlockedMode == "pill"
+        val needsOverlay = Engine.wantsService(c) || Prefs.unlockedMode == "pill" || IslandStore.values.b("after_full")
         add(
             if (Settings.canDrawOverlays(c)) Check("Display over other apps", "Allowed", Health.OK)
-            else Check("Display over other apps", if (needsOverlay) "Android won't let the animation open without this" else "Only needed for the pill and the background service", if (needsOverlay) Health.FAIL else Health.INFO, "Allow", rooted, grant(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)),
+            else Check("Display over other apps", if (needsOverlay) "Android won't let the animation open without this" else "Only needed for the island and the background service", if (needsOverlay) Health.FAIL else Health.INFO, "Allow", rooted, grant(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)),
         )
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) add(
             Check("Notifications", "Off, so battery alerts can't be shown", if (Prefs.limitAlert || Prefs.heatAlert || Prefs.slowAlert) Health.WARN else Health.INFO, "Allow", rooted) { ctx ->

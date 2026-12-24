@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -55,6 +56,7 @@ class IslandView(context: Context, private val host: Host, private val floating:
         fun swiped(sideways: Boolean, down: Boolean)
         fun outside()
         fun touched() = Unit
+        val waitsForDouble: Boolean get() = true
         val moving: Boolean get() = false
         /** A finger moved the island by this many pixels. */
         fun dragged(dx: Float, dy: Float) = Unit
@@ -143,13 +145,20 @@ class IslandView(context: Context, private val host: Host, private val floating:
         val tall = when (e.kind) {
             Kind.CHARGING, Kind.FAST_CHARGING, Kind.SLOW_CHARGING, Kind.FULL -> 228f
             Kind.RAIN -> 250f
-            Kind.MUSIC -> 170f
+            Kind.MUSIC -> 196f
             Kind.TIMER, Kind.STOPWATCH -> 176f
             else -> if (e.actions.isEmpty()) 104f else 156f
         }
         // Everything starts below the resting pill, so the camera never covers it.
         return min(screen - 16, 380f) to tall + max(0f, bh - 16)
     }
+
+    /** Where the middle is heading, in dp from the middle of the screen. */
+    val place get() = shift.target
+    private val seekBar = RectF()
+    private var scrub: Float? = null
+    private var pressed: IslandAction? = null
+    private var pressedAt = PointF()
 
     val morphing get() = !w.settled || !h.settled || !shift.settled || w.target != w.value || h.target != h.value
 
@@ -209,6 +218,7 @@ class IslandView(context: Context, private val host: Host, private val floating:
         } else this.width / 2f
         body.set(middle - width / 2 + dx, top, middle + width / 2 + dx, top + height)
         buttons.clear()
+        seekBar.setEmpty()
         val e = event
         if (e == null && !look.showIdle) return
 
@@ -262,8 +272,10 @@ class IslandView(context: Context, private val host: Host, private val floating:
     private fun motionBlur(since: Float) {
         if (Build.VERSION.SDK_INT < 31 || !isHardwareAccelerated) return
         val tap = if (since < .18f) (1 - since / .18f) * 3.5f else 0f
-        val x = if (look.blur) min(9f, abs(w.velocity) / 260f + tap) else 0f
-        val y = if (look.blur) min(9f, abs(h.velocity) / 260f + tap) else 0f
+        // What is appearing comes into focus as it arrives.
+        val arriving = (1 - content.value.coerceIn(0f, 1f)) * 7f
+        val x = if (look.blur) min(14f, abs(w.velocity) / 200f + arriving + tap) else 0f
+        val y = if (look.blur) min(14f, abs(h.velocity) / 200f + arriving + tap) else 0f
         if (x > .6f || y > .6f) {
             setRenderEffect(RenderEffect.createBlurEffect(max(.1f, x * d * .6f), max(.1f, y * d * .6f), Shader.TileMode.DECAL))
             blurred = true
@@ -375,7 +387,8 @@ class IslandView(context: Context, private val host: Host, private val floating:
         val left = body.left + pad
         val right = body.right - pad
         var y = body.top + max(18f, look.style.shape.height * look.heightScale * look.scale + 2) * d
-        val icon = 44 * d
+        val rise = (1 - content.value.coerceIn(0f, 1f)) * 14 * d
+        val icon = (if (e.kind == Kind.MUSIC) 54 else 44) * d
         lead(c, e, left + icon / 2, y + icon / 2, icon, a)
         val tx = left + icon + 12 * d
         val time = trailing(e)
@@ -396,6 +409,7 @@ class IslandView(context: Context, private val host: Host, private val floating:
                 ChargeFx.draw(ChargeFx.find(look.fx), c, r, t, e.level ?: .5f, d, paint, fxPath)
                 c.restore()
             }
+            Kind.MUSIC -> if (e.length > 0 && playedMs != null) progress(c, e, left, right, y + rise, scrub ?: (playedMs / e.length.toFloat()), a)
             Kind.RAIN -> rain(c, e, RectF(left, y, right, body.bottom - (if (e.actions.isEmpty()) 16 else 66) * d), a, t)
             Kind.TIMER -> e.time?.let {
                 val line = when {
@@ -421,19 +435,56 @@ class IslandView(context: Context, private val host: Host, private val floating:
             val n = e.actions.size.coerceAtMost(4)
             val gap = 8 * d
             val bw = (right - left - gap * (n - 1)) / n
-            val by = body.bottom - 58 * d
+            val by = body.bottom - 58 * d + rise * 1.6f
             e.actions.take(n).forEachIndexed { i, action ->
                 val r = RectF(left + i * (bw + gap), by, left + i * (bw + gap) + bw, by + 42 * d)
                 paint.shader = null
                 paint.style = Paint.Style.FILL
-                paint.color = if (i == 0) e.accent else 0xFF2C2C2E.toInt()
-                paint.alpha = (a * if (i == 0) 90 else 255).toInt()
+                // The middle one is the main control of a player.
+                val main = if (e.kind == Kind.MUSIC) i == 1 else i == 0
+                val down = pressed?.label == action.label
+                paint.color = if (down) 0xFF5A5A5E.toInt() else if (main) e.accent else 0xFF2C2C2E.toInt()
+                paint.alpha = (a * if (main && !down) 110 else 255).toInt()
+                c.save()
+                if (down) c.scale(.92f, .92f, r.centerX(), r.centerY())
                 c.drawRoundRect(r, 21 * d, 21 * d, paint)
                 if (action.glyph != null) Glyphs.draw(c, action.glyph, r.centerX(), r.centerY(), 20 * d, -1, a)
                 else write(c, action.label, r.centerX(), r.centerY() + 5 * d, 13f, -1, a, bw - 10 * d, Paint.Align.CENTER, true)
+                c.restore()
                 buttons += r to action
             }
         }
+    }
+
+    /** The song's place, with the times. Touch or drag it to jump. */
+    private fun progress(c: Canvas, e: IslandEvent, left: Float, right: Float, y: Float, level: Float, a: Float) {
+        val f = level.coerceIn(0f, 1f)
+        val thick = (if (scrub != null) 10 else 6) * d
+        val mid = y + 3 * d
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFFFFFFFF.toInt()
+        paint.alpha = (a * 60).toInt()
+        c.drawRoundRect(left, mid - thick / 2, right, mid + thick / 2, thick / 2, thick / 2, paint)
+        paint.color = e.accent
+        paint.alpha = (a * 255).toInt()
+        c.drawRoundRect(left, mid - thick / 2, left + (right - left) * f, mid + thick / 2, thick / 2, thick / 2, paint)
+        write(c, clockText((e.length * f).toLong()), left, y + 20 * d, 10f, 0x99FFFFFF.toInt(), a, 60 * d)
+        write(c, clockText(e.length), right, y + 20 * d, 10f, 0x99FFFFFF.toInt(), a, 60 * d, Paint.Align.RIGHT)
+        if (e.seek != null) seekBar.set(left, mid - 16 * d, right, mid + 16 * d)
+    }
+
+    private fun scrubbing(e: MotionEvent) {
+        val f = ((e.x - seekBar.left) / seekBar.width()).coerceIn(0f, 1f)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_UP -> {
+                event?.seek?.invoke(f)
+                scrub = null
+            }
+            MotionEvent.ACTION_CANCEL -> scrub = null
+            else -> scrub = f
+        }
+        invalidate()
     }
 
     /** Falling drops as heavy as the forecast, above a bar for each quarter hour. */
@@ -470,13 +521,18 @@ class IslandView(context: Context, private val host: Host, private val floating:
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent) = true
             override fun onSingleTapUp(e: MotionEvent): Boolean {
-                val hit = buttons.firstOrNull { it.first.contains(e.x, e.y) } ?: return false
+                val hit = buttons.firstOrNull { it.first.contains(e.x, e.y) }
+                // With nothing on double-tap there is no reason to wait and see if a second tap comes.
+                if (hit == null) {
+                    if (!host.waitsForDouble) host.tapped()
+                    return true
+                }
                 hit.second.run()
                 if (!hit.second.keepOpen) host.swiped(sideways = false, down = false)
                 return true
             }
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                if (buttons.none { it.first.contains(e.x, e.y) }) host.tapped()
+                if (host.waitsForDouble && buttons.none { it.first.contains(e.x, e.y) }) host.tapped()
                 return true
             }
             override fun onDoubleTap(e: MotionEvent): Boolean {
@@ -527,6 +583,19 @@ class IslandView(context: Context, private val host: Host, private val floating:
             if (!host.moving) nudge()
         }
         if (host.moving) return drag(e)
+        if (scrub != null || (e.actionMasked == MotionEvent.ACTION_DOWN && seekBar.contains(e.x, e.y))) {
+            scrubbing(e)
+            return true
+        }
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pressed = buttons.firstOrNull { it.first.contains(e.x, e.y) }?.second
+                pressedAt.set(e.x, e.y)
+                invalidate()
+            }
+            MotionEvent.ACTION_MOVE -> if (pressed != null && abs(e.x - pressedAt.x) + abs(e.y - pressedAt.y) > 12 * d) { pressed = null; invalidate() }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { pressed = null; invalidate() }
+        }
         return gestures.onTouchEvent(e)
     }
 }

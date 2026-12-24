@@ -19,6 +19,8 @@
 
     <queries>
         <package android:name="com.android.systemui" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.dywx.larkplayer" />
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>

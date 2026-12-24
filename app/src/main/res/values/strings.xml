@@ -6,6 +6,7 @@
     <string name="shortcut_preview">Preview effect</string>
     <string name="shortcut_sound">Choose sound</string>
     <string name="shortcut_animation">Choose animation</string>
+    <string name="shortcut_island">Edit the island</string>
     <string name="shortcut_fix">Fix problems</string>
     <string name="island_access_label">HyperEffects island</string>
     <string name="island_access_about">Draws the island above the status bar. It does not read the screen or what you type.</string>

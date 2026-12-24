@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.SystemClock
@@ -23,7 +24,10 @@ import androidx.core.graphics.drawable.toBitmap
 class IslandListener : NotificationListenerService() {
     private var sessions: MediaSessionManager? = null
     private val watched = mutableMapOf<MediaController, MediaController.Callback>()
-    private val onSessions = MediaSessionManager.OnActiveSessionsChangedListener { watch(it.orEmpty()) }
+    private val onSessions = MediaSessionManager.OnActiveSessionsChangedListener {
+        listed = it.orEmpty()
+        rewatch()
+    }
 
     override fun onListenerConnected() {
         running = this
@@ -31,17 +35,26 @@ class IslandListener : NotificationListenerService() {
         sessions = getSystemService(MediaSessionManager::class.java).also {
             runCatching {
                 it.addOnActiveSessionsChangedListener(onSessions, me)
-                watch(it.getActiveSessions(me))
+                listed = it.getActiveSessions(me)
+                rewatch()
             }
         }
         scan()
     }
 
+    /** Players found through their notification, for when Android doesn't list their session. */
+    private val fromNotes = mutableMapOf<String, MediaController>()
+    private var listed: List<MediaController> = emptyList()
+
     override fun onListenerDisconnected() {
         running = null
         sessions?.removeOnActiveSessionsChangedListener(onSessions)
+        fromNotes.clear()
+        listed = emptyList()
         watch(emptyList())
     }
+
+    private fun rewatch() = watch(listed + fromNotes.values)
 
     private fun scan() {
         runCatching { activeNotifications?.forEach { handle(it, fresh = false) } }
@@ -51,6 +64,7 @@ class IslandListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) = handle(sbn, fresh = true)
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (fromNotes.remove(sbn.key) != null) rewatch()
         Island.remove(sbn.key)
     }
 
@@ -65,7 +79,16 @@ class IslandListener : NotificationListenerService() {
         val n = sbn.notification
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val x = n.extras
-        if (x.containsKey(Notification.EXTRA_MEDIA_SESSION)) return // music is followed through its session
+        if (x.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
+            // Music is followed through its session, which the player's notification also carries.
+            @Suppress("DEPRECATION")
+            val token = x.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION) ?: return
+            if (fromNotes[sbn.key]?.sessionToken != token) {
+                fromNotes[sbn.key] = MediaController(this, token)
+                rewatch()
+            }
+            return
+        }
         if (n.visibility == Notification.VISIBILITY_SECRET) return
         val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val body = x.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
@@ -166,13 +189,19 @@ class IslandListener : NotificationListenerService() {
         val key = "media:${c.packageName}"
         val state = c.playbackState?.state
         val data = c.metadata
-        val playing = state == PlaybackState.STATE_PLAYING
-        if (data == null || (!playing && state != PlaybackState.STATE_PAUSED && state != PlaybackState.STATE_BUFFERING)) {
+        // Skipping and loading are still playing: dropping the island there would close it mid-tap.
+        val busy = state in setOf(
+            PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING, PlaybackState.STATE_SKIPPING_TO_NEXT,
+            PlaybackState.STATE_SKIPPING_TO_PREVIOUS, PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM,
+        )
+        val playing = state == PlaybackState.STATE_PLAYING || busy
+        if (data == null || (!playing && state != PlaybackState.STATE_PAUSED)) {
             Island.remove(key)
             return
         }
         val art = data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: data.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: data.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON) ?: appIcon(c.packageName)
+        val cover = art?.let { Bitmap.createScaledBitmap(it, 256, 256, true) }
         val small = art?.let { Bitmap.createScaledBitmap(it, 96, 96, true) }
         val accent = small?.let {
             val px = IntArray(96 * 96)
@@ -180,13 +209,18 @@ class IslandListener : NotificationListenerService() {
             dominantColour(px, Kind.MUSIC.accent.toInt())
         } ?: Kind.MUSIC.accent.toInt()
         val length = data.getLong(MediaMetadata.METADATA_KEY_DURATION)
-        val at = c.playbackState?.position ?: 0
+        // The reported position is from the last update; a playing song has moved on since.
+        val at = c.playbackState?.let { p ->
+            val since = if (p.state == PlaybackState.STATE_PLAYING && p.lastPositionUpdateTime > 0) SystemClock.elapsedRealtime() - p.lastPositionUpdateTime else 0L
+            (p.position + (since * p.playbackSpeed).toLong()).coerceAtLeast(0)
+        } ?: 0L
         val t = c.transportControls
         Island.post(
             IslandEvent(
                 Kind.MUSIC, data.getString(MediaMetadata.METADATA_KEY_TITLE) ?: label(c.packageName),
-                data.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), key = key, ongoing = true, playing = playing,
-                art = small, accent = accent, length = length,
+                listOf(data.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(), label(c.packageName)).filter { it.isNotEmpty() }.joinToString(" · "), key = key, ongoing = true, playing = playing,
+                art = cover, accent = accent, length = length,
+                seek = if (length > 0 && (c.playbackState?.actions ?: 0) and PlaybackState.ACTION_SEEK_TO != 0L) { f -> t.seekTo((f * length).toLong()) } else null,
                 time = LiveTime(System.currentTimeMillis() - at, countDown = false, frozenMs = if (playing) null else at),
                 actions = listOf(
                     IslandAction("Previous", Glyph.PREVIOUS, true) { t.skipToPrevious() },

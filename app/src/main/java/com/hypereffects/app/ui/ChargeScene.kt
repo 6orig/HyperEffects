@@ -105,7 +105,7 @@ fun rememberPalette(): Palette {
 @Composable
 fun PresetCanvas(
     preset: Preset, level: Float, modifier: Modifier = Modifier,
-    startAt: Float = 0f, halfRate: Boolean = Prefs.limitFps, detail: Float = 1f, opening: Boolean = false,
+    startAt: Float = 0f, halfRate: Boolean = Prefs.limitFps, detail: Float = 1f, opening: Boolean = false, centred: Boolean = false,
 ) {
     val palette = rememberPalette()
     val renderer = remember(preset) { preset.create() }
@@ -158,7 +158,8 @@ fun PresetCanvas(
     val density = Prefs.density * detail
     val shutter = Prefs.motionBlur * .1f
     val scale = Prefs.scale
-    val centerY = Prefs.centerY
+    val centerX = if (centred) .5f else Prefs.centerX
+    val centerY = if (centred) .46f else Prefs.centerY
     Canvas(modifier.fillMaxSize().clipToBounds()) {
         frame.palette = palette
         frame.w = size.width
@@ -168,6 +169,7 @@ fun PresetCanvas(
         frame.density = density * quality
         frame.shutter = shutter
         frame.scale = scale
+        frame.centerX = centerX
         frame.centerY = centerY
         drawIntoCanvas {
             renderer.render(it.nativeCanvas, frame)
@@ -288,15 +290,17 @@ private class VideoTexture(
 
 /** The animation alone, preset or imported. Falls back to a preset if a file won't play. */
 @Composable
-fun AnimationLayer(ref: String, level: Float, withSound: Boolean = false, startAt: Float = 0f, opening: Boolean = false) {
+fun AnimationLayer(ref: String, level: Float, withSound: Boolean = false, startAt: Float = 0f, opening: Boolean = false, centred: Boolean = false) {
     var broken by remember(ref) { mutableStateOf(false) }
     val item = MediaLibrary.item(ref)
     val file = MediaLibrary.file(ref)
     val preset = Presets.byRef(ref) ?: if (item == null || file == null || broken) Presets.all.first() else null
-    if (preset != null) PresetCanvas(preset, level, startAt = startAt, opening = opening)
+    if (preset != null) PresetCanvas(preset, level, startAt = startAt, opening = opening, centred = centred)
     else {
         val size = Prefs.mediaScale
-        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = size; scaleY = size }) { MediaAnimation(file!!, item!!.kind, withSound) { broken = true } }
+        val x = if (centred) 0f else Prefs.animX / 1000
+        val y = if (centred) 0f else Prefs.animY / 1000
+        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = size; scaleY = size; translationX = x * this.size.width; translationY = y * this.size.height }) { MediaAnimation(file!!, item!!.kind, withSound) { broken = true } }
     }
 }
 
@@ -366,7 +370,7 @@ fun ChargeScene(
         if (Prefs.showClock && scene?.b("clock") != false) Clock(Modifier.align(Alignment.TopCenter).padding(top = h * .09f).then(slide(-1f)))
         if (Prefs.showPercent && scene?.b("percent") != false) {
             Box(
-                Modifier.fillMaxSize().offset(r * SPAN_X * (scene?.f("percent_x") ?: 0f), if (isPreset) h * (Prefs.centerY - .5f) + r * SPAN_Y * (scene?.f("percent_y") ?: 0f) else h * .16f).graphicsLayer {
+                Modifier.fillMaxSize().offset(maxWidth * (Prefs.centerX - .5f) + r * SPAN_X * (scene?.f("percent_x") ?: 0f), if (isPreset) h * (Prefs.centerY - .5f) + r * SPAN_Y * (scene?.f("percent_y") ?: 0f) else h * (.16f + Prefs.animY / 1000)).graphicsLayer {
                     val away = if (leaving) 1 - visible() else 1 - enter.value
                     val s = if (leaving) 1 + .45f * away * away else 1 - .55f * away
                     scaleX = s
@@ -428,7 +432,7 @@ fun SceneNumber(project: Project?, level: Int, size: Float = Prefs.scale) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val r = minOf(maxWidth, maxHeight * .62f) * .33f * size
         Box(
-            Modifier.fillMaxSize().offset(r * SPAN_X * (scene?.f("percent_x") ?: 0f), maxHeight * (Prefs.centerY - .5f) + r * SPAN_Y * (scene?.f("percent_y") ?: 0f)),
+            Modifier.fillMaxSize().offset(maxWidth * (Prefs.centerX - .5f) + r * SPAN_X * (scene?.f("percent_x") ?: 0f), maxHeight * (Prefs.centerY - .5f) + r * SPAN_Y * (scene?.f("percent_y") ?: 0f)),
             contentAlignment = Alignment.Center,
         ) { Percent(level, r, scene = scene) }
     }

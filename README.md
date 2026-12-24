@@ -23,14 +23,15 @@ Without LSPosed, a background service detects the charger instead. The phone's o
 - **Smooth:** runs at the screen's highest refresh rate, lowers detail when a phone can't keep up, and carries on without a jump after a hitch.
 - **See-through background:** your screen or wallpaper shows behind the animation, blurred. Android does the blur where the phone supports it, otherwise root does. Without either it's only darkened. Tinted and black backgrounds are also there.
 - **Motion blur** on moving light, on the charging screen's text and on the app's own pages. Each has its own setting.
-- **Resize:** a size slider on Home, from 20% to 160%, for presets and for your own videos.
+- **The island:** a small live charging display that floats over other apps. Drag it, or set X and Y from -500 to 500. It has 147 settings and 24 ready-made looks: shape, background, outline, level bar, icon, words, movement, effects, a card with live readings, when it shows, and what a tap, double tap or hold does. Save your own looks and share them as text.
+- **Resize and move:** a size slider on Home, from 20% to 160%, and X and Y from -500 to 500 under Look, for presets and for your own videos.
 - **Look:** speed, particles, size, position, colour, 66 colour sets, number font, clock style and background can be changed.
 - **Different animations** for wireless charging, a low battery and the night.
 - **Your own files:** videos, pictures, GIFs, Lottie animations and any sound the phone can play.
 - **Sounds** for plugging in, unplugging and a full battery, with 155 built in, sorted by instrument.
-- **When it plays:** battery range, quiet hours, calls, silent mode, battery saver and more. Full screen or a small floating pill.
+- **When it plays:** battery range, quiet hours, calls, silent mode, battery saver and more. Full screen, or the island while you use the phone.
 - **TempDes:** a freezing or overheating animation when the battery gets too cold or too hot, with 60 presets and a build mode. Needs "Display over other apps".
-- **Island:** a live pill for charging, music, timers, notifications, rain and more. See [the blueprint](docs/ISLAND.md).
+- **Live island:** a pill around the camera for Spotify, Lark Player and other music (with seeking), charging, timers, notifications, rain and more. See [the blueprint](docs/ISLAND.md).
 - **Five app designs:** Material You, Liquid Glass, One UI, HyperOS (MiuiX) and Nothing OS style looks.
 - **Battery alerts** for a charge limit, heat and slow charging, plus a charging history.
 - **Fix problems:** checks with one-tap fixes, a simulated plug-in, a hook finder for phones with unusual SystemUI code, and a report to share.

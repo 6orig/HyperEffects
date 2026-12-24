@@ -5,6 +5,7 @@ import com.hypereffects.app.core.Behind
 import com.hypereffects.app.core.BatteryInfo
 import com.hypereffects.app.core.ChargeHandler
 import com.hypereffects.app.core.Haptics
+import com.hypereffects.app.core.IslandStore
 import com.hypereffects.app.core.MediaKind
 import com.hypereffects.app.core.MediaLibrary
 import com.hypereffects.app.core.Prefs
@@ -25,6 +26,7 @@ import com.hypereffects.app.island.Spring
 import com.hypereffects.app.island.Weather
 import com.hypereffects.app.island.clockText
 import com.hypereffects.app.island.dominantColour
+import com.hypereffects.app.render.Island
 import com.hypereffects.app.render.Presets
 import com.hypereffects.app.render.Studio
 import com.hypereffects.app.render.StudioGallery
@@ -247,6 +249,68 @@ class LogicTest {
         val added = listOf(Presets.all.size - 98, Studio.shapes.size - 73, Studio.looks.size - 26, Studio.moves.size - 28, Studio.starts.size - 20, Synth.sounds.size - 50, Haptics.patterns.size - 18, ColorSets.size - 16)
         assertTrue("$added = ${added.sum()}", added.sum() >= 500)
         assertEquals(ColorSets.size, ColorSets.map { it.id }.toSet().size)
+    }
+
+    @Test fun `the island has over a hundred features and every one is well formed`() {
+        val all = Island.controls.all
+        assertTrue("${all.size} settings", all.size >= 100)
+        assertEquals(all.size, Island.controls.byKey.size)
+        for (c in all) {
+            assertEquals(c.key, c.default, c.clean(c.default))
+            if (c.default is Float) assertTrue(c.key, c.min < c.max && c.default as Float in c.min..c.max)
+            assertEquals(c.key, c.options.size, c.options.map { it.first }.toSet().size)
+        }
+        assertEquals(24, Island.looks.size)
+        assertEquals(24, Island.looks.map { it.name }.toSet().size)
+        assertEquals(24, Island.looks.map { it.v.map }.toSet().size)
+    }
+
+    @Test fun `the island moves from -500 to 500 on both axes and stays on the screen`() {
+        for (key in listOf(Island.X, Island.Y)) {
+            val c = Island.controls.byKey.getValue(key)
+            assertEquals(-500f, c.min)
+            assertEquals(500f, c.max)
+        }
+        assertEquals(60f, Island.spot(-500f, 100f, 10f, 1070f, false), .01f)
+        assertEquals(540f, Island.spot(0f, 100f, 10f, 1070f, false), .01f)
+        assertEquals(1020f, Island.spot(500f, 100f, 10f, 1070f, false), .01f)
+        // Dragging works it out backwards.
+        for (at in listOf(-500f, -123f, 0f, 77f, 500f)) for (hang in listOf(true, false))
+            assertEquals(at, Island.setting(Island.spot(at, 180f, 10f, 1070f, hang), 180f, 10f, 1070f, hang), .5f)
+    }
+
+    @Test fun `the island survives being saved, shared, backed up and damaged`() {
+        val v = Island.wear(Island.controls.empty(), Island.looks[3]).with(Island.X, -321f).with(Island.Y, 500f)
+        IslandStore.values = v
+        assertEquals(v.map, IslandStore.values.map)
+        assertEquals(v.map, IslandStore.shared(IslandStore.share(v))!!.map)
+        val backup = org.json.JSONObject(Prefs.export().toString())
+        Prefs.reset()
+        assertTrue(IslandStore.values.map.isEmpty())
+        Prefs.importFrom(backup)
+        assertEquals(-321f, IslandStore.values.f(Island.X))
+        IslandStore.keep(listOf(Island.Ready("Mine", v)))
+        assertEquals("Mine", IslandStore.saved.single().name)
+        Prefs.island = "{\"x\":99999,\"y\":\"far\",\"shape\":\"none such\",\"nonsense\":1}"
+        assertEquals(500f, IslandStore.values.f(Island.X))
+        assertEquals(-500f, IslandStore.values.f(Island.Y))
+        Prefs.island = "not json"
+        assertTrue(IslandStore.values.map.isEmpty())
+        assertEquals(null, IslandStore.shared("hello"))
+    }
+
+    @Test fun `the animation moves over the whole screen and keeps its old place`() {
+        assertEquals(.5f, Prefs.centerX)
+        assertEquals(.46f, Prefs.centerY)
+        Prefs.animX = -500f
+        Prefs.animY = 500f
+        assertEquals(0f, Prefs.centerX, .001f)
+        assertEquals(1f, Prefs.centerY, .001f)
+        // A backup from version 4, which only had a height.
+        val old = org.json.JSONObject(Prefs.export().toString())
+        old.getJSONObject("settings").apply { remove("anim_y"); put("center_y", .3) }
+        Prefs.importFrom(old)
+        assertEquals(.3f, Prefs.centerY, .001f)
     }
 
     @Test fun `an animation survives being saved and read back`() {

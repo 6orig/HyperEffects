@@ -98,6 +98,8 @@ data class IslandEvent(
     val playing: Boolean = false,
     /** Length of a song in milliseconds. */
     val length: Long = 0,
+    /** Jumps to this fraction of the length. */
+    val seek: ((Float) -> Unit)? = null,
     val open: (() -> Unit)? = null,
 )
 
