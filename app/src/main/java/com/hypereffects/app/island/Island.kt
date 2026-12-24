@@ -18,12 +18,13 @@ import android.view.View
 import android.view.WindowManager
 import com.hypereffects.app.MainActivity
 import com.hypereffects.app.core.AppLog
+import com.hypereffects.app.core.ChargeHandler
 import com.hypereffects.app.core.Prefs
 
 fun islandLook() = IslandLook(
     IslandStyles.find(Prefs.islandStyle), Prefs.islandScale, Prefs.islandWidth, Prefs.islandHeight, Prefs.islandAlpha,
     Prefs.islandBounce, Prefs.islandSpeed, Prefs.islandShake, Prefs.islandBlur, Prefs.islandGradient, Prefs.islandHaptic,
-    Prefs.islandIdle, Prefs.islandFx,
+    Prefs.islandIdle, Prefs.islandFx, Prefs.islandCharge == "looks",
 )
 
 /** Owns the floating window: what is queued, where it sits and what touches do. Main thread only. */
@@ -270,6 +271,17 @@ object Island : IslandView.Host {
         val d = v.resources.displayMetrics.density
         Prefs.islandX = lp.x / d
         Prefs.islandY = (lp.y - below(v.context)) / d
+        // Letting go is the end of it: no extra tap to leave move mode.
+        moving = false
+    }
+
+    override fun card(action: String) {
+        when (action) {
+            "hide" -> { open = false; act("dismiss") }
+            "full" -> context?.let { open = false; ChargeHandler.preview(it, withSound = false); refresh() }
+            "app" -> openSettings()
+            else -> { open = false; refresh() }
+        }
     }
 
     override val waitsForDouble get() = Prefs.islandDouble != "none"
@@ -303,7 +315,7 @@ object Island : IslandView.Host {
         val c = context ?: return
         open = false
         runCatching {
-            c.startActivity(Intent(c, MainActivity::class.java).setAction("com.hypereffects.app.open.LIVE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            c.startActivity(Intent(c, MainActivity::class.java).setAction("com.hypereffects.app.open.ISLAND").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 

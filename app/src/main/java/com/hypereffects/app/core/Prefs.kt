@@ -238,6 +238,7 @@ object Prefs {
     var islandHaptic by pref("island_haptic", true)
     var islandIdle by pref("island_idle", true)
     var islandHideLandscape by pref("island_hide_landscape", true)
+    var islandCharge by pref("island_charge", "looks")
     var islandFx by pref("island_fx", "waves:lime")
     var islandTap by pref("island_tap", "expand")
     var islandDouble by pref("island_double", "none")

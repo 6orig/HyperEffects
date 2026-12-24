@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
+import com.hypereffects.app.core.Prefs
 import com.hypereffects.app.island.IslandService
 import com.hypereffects.app.ui.AppRoot
 import com.hypereffects.app.ui.HyperTheme
@@ -27,6 +28,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         runFastest()
+        // Phones that had the old charging island on get the merged one.
+        if (Prefs.unlockedMode == "pill" && !Prefs.islandEnabled) Prefs.islandEnabled = true
         IslandService.sync(this)
     }
 
@@ -41,7 +44,6 @@ class MainActivity : ComponentActivity() {
             "com.hypereffects.app.open.ANIMATION" -> request.value = Page.ANIMATION
             "com.hypereffects.app.open.ISLAND" -> request.value = Page.ISLAND
             "com.hypereffects.app.open.FIX" -> request.value = Page.FIX
-            "com.hypereffects.app.open.LIVE" -> request.value = Page.LIVE
             "com.hypereffects.app.open.PREVIEW" -> previewRequest.value = true
         }
     }

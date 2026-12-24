@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -135,7 +136,7 @@ private suspend fun turnOnAccess(context: android.content.Context): Boolean {
 }
 
 @Composable
-fun LiveIslandScreen() {
+fun liveIslandItems(): LazyListScope.() -> Unit {
     val context = LocalContext.current
     val toast = LocalToast.current
     val view = LocalView.current
@@ -155,7 +156,7 @@ fun LiveIslandScreen() {
     val settings = listOf(
         Prefs.islandEnabled, Prefs.islandStyle, Prefs.islandScale, Prefs.islandWidth, Prefs.islandHeight, Prefs.islandX, Prefs.islandY,
         Prefs.islandAlpha, Prefs.islandBounce, Prefs.islandSpeed, Prefs.islandShake, Prefs.islandBlur, Prefs.islandGradient, Prefs.islandHaptic,
-        Prefs.islandIdle, Prefs.islandFx, Prefs.islandHideLandscape, Prefs.islandPlace,
+        Prefs.islandIdle, Prefs.islandFx, Prefs.islandCharge, Prefs.islandHideLandscape, Prefs.islandPlace,
     )
     LaunchedEffect(settings, resumed) { IslandService.sync(context) }
     fun go(action: String, own: Boolean = false) {
@@ -164,11 +165,12 @@ fun LiveIslandScreen() {
         runCatching { context.startActivity(i) }.onFailure { toast("Open it from Android Settings") }
     }
 
-    PageList("Live island", "Music and live activities around your camera") {
+    return {
         item {
             Group {
-                SwitchRow("Turn on the live island", Prefs.islandEnabled, "Works with Spotify, Lark Player and other players. While on, it replaces the charging island.") {
+                SwitchRow("Turn on the island", Prefs.islandEnabled, "Charging, Spotify, Lark Player, timers, notifications and more") {
                     Prefs.islandEnabled = it
+                    Prefs.unlockedMode = if (it) "pill" else "full"
                     if (it && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
                 SwitchRow("Permanent island", Prefs.islandIdle, "Stays on screen when nothing is happening. Off: it only appears for events.") { Prefs.islandIdle = it }
@@ -254,6 +256,7 @@ fun LiveIslandScreen() {
         }
         item {
             Group("Charging animation") {
+                ChoiceRow("Style", listOf("looks" to "Designed looks", "presets" to "Animated presets"), Prefs.islandCharge, "Designed looks are set up in the tabs above") { Prefs.islandCharge = it }
                 val fx = ChargeFx.find(Prefs.islandFx)
                 ChoiceRow("Motion", ChargeFx.motions.map { it.id to it.name }, fx.motion.id, "${ChargeFx.presets.size} presets with the colours below. Choose \"Charger connected\" above to see them.") { Prefs.islandFx = "$it:${fx.ink.id}" }
                 ChoiceRow("Colours", ChargeFx.inks.map { it.id to it.name }, fx.ink.id) { Prefs.islandFx = "${fx.motion.id}:$it" }

@@ -116,12 +116,11 @@ object ChargeHandler {
         val level = BatteryInfo.read(context).level
         main.post {
             ChargeActivity.current?.get()?.dismiss()
-            IslandOverlay.leave()
             SoundPlayer.stop()
             val d = Rules.decide(situation(context, BatteryInfo(level)))
             if (d.sound) SoundPlayer.play(context, Prefs.soundDisconnect)
             if (IslandStore.values.b("on_unplug") && d.visual != Visual.NONE && IslandOverlay.welcome(context)) main.postDelayed({
-                if (lastConnected == false) IslandOverlay.show(context, BatteryInfo.read(context), IslandOverlay.Why.NEWS, "Unplugged")
+                if (lastConnected == false) IslandOverlay.show(context, BatteryInfo.read(context), IslandOverlay.Why.NEWS)
             }, 450)
         }
         record("Charger disconnected ($level%) via $source")
@@ -166,7 +165,7 @@ object ChargeHandler {
         val full = info.level >= 100 && v.b("on_full")
         val step = v.s("on_step").toIntOrNull()
         if (!full && (step == null || info.level / step == before / step)) return
-        if (ChargeActivity.current == null && IslandOverlay.welcome(context) && Rules.decide(situation(context, info)).visual != Visual.NONE) main.post { IslandOverlay.show(context, info, IslandOverlay.Why.NEWS, if (full) "Fully charged" else null) }
+        if (ChargeActivity.current == null && IslandOverlay.welcome(context) && Rules.decide(situation(context, info)).visual != Visual.NONE) main.post { IslandOverlay.show(context, info, IslandOverlay.Why.NEWS) }
     }
 
     /** Runs the whole effect without touching the charger, ignoring the rules that would block it. */

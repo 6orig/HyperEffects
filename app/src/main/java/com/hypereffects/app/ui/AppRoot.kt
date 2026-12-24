@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartButton
-import androidx.compose.material.icons.rounded.MusicVideo
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -92,7 +91,6 @@ enum class Page(val label: String = "", val icon: ImageVector? = null) {
     ANIMATION("Animation", Icons.Rounded.AutoAwesome),
     ISLAND("Island", Icons.Rounded.SmartButton),
     SOUND("Sound", Icons.Rounded.MusicNote),
-    LIVE("Live", Icons.Rounded.MusicVideo),
     TEMPDES("TempDes", Icons.Rounded.Thermostat),
     SETTINGS("Settings", Icons.Rounded.Settings),
     LOOK, FIX, HISTORY, LOG, STOCK, FINDER, EDITOR;
@@ -173,7 +171,6 @@ fun AppRoot(request: MutableState<Page?>, previewRequest: MutableState<Boolean>)
                             Page.ISLAND -> IslandScreen()
                             Page.SOUND -> SoundScreen(open)
                             Page.TEMPDES -> TempScreen()
-                            Page.LIVE -> LiveIslandScreen()
                             Page.SETTINGS -> SettingsScreen(open)
                             Page.LOOK -> LookScreen(back)
                             Page.FIX -> FixScreen(back, open)

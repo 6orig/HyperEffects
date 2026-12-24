@@ -20,6 +20,12 @@ import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import com.hypereffects.app.core.BatteryInfo
+import com.hypereffects.app.core.IslandStore
+import com.hypereffects.app.render.IslandData
+import com.hypereffects.app.render.IslandLife
+import com.hypereffects.app.render.IslandPainter
+import com.hypereffects.app.render.Palette
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -44,6 +50,8 @@ data class IslandLook(
     val haptic: Boolean = true,
     val showIdle: Boolean = true,
     val fx: String = "waves:lime",
+    /** Charging is drawn with the designer's looks rather than the animated presets. */
+    val designed: Boolean = true,
 )
 
 /** Draws the island and turns touches into gestures. The host decides where it sits. */
@@ -56,6 +64,8 @@ class IslandView(context: Context, private val host: Host, private val floating:
         fun swiped(sideways: Boolean, down: Boolean)
         fun outside()
         fun touched() = Unit
+        /** A button on the charging card. */
+        fun card(action: String) = Unit
         val waitsForDouble: Boolean get() = true
         val moving: Boolean get() = false
         /** A finger moved the island by this many pixels. */
@@ -108,6 +118,28 @@ class IslandView(context: Context, private val host: Host, private val floating:
     private val born = SystemClock.uptimeMillis()
     private var blurred = false
 
+    // While charging, the designer's looks draw the pill and its card.
+    private val painter = IslandPainter()
+    private var life = IslandLife(0f)
+    private var reading: IslandData? = null
+    private var readAt = 0L
+    private val cardButtons = mutableListOf<Pair<RectF, String>>()
+    private val palette by lazy { Palette.current(context) }
+
+    private fun designed(e: IslandEvent?) = e != null && look.designed &&
+        (e.kind == Kind.CHARGING || e.kind == Kind.FAST_CHARGING || e.kind == Kind.SLOW_CHARGING || e.kind == Kind.FULL)
+
+    private fun seconds() = (SystemClock.uptimeMillis() - born) / 1000f
+
+    private fun data(e: IslandEvent): IslandData {
+        val now = SystemClock.uptimeMillis()
+        reading?.let { if (now - readAt < 2000) return it }
+        val info = BatteryInfo.read(context)
+        val level = e.level?.let { (it * 100).toInt() } ?: info.level
+        readAt = now
+        return (if (info.connected) IslandStore.data(info) else IslandStore.sample(level)).also { reading = it }
+    }
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -117,6 +149,11 @@ class IslandView(context: Context, private val host: Host, private val floating:
 
     fun show(top: IslandEvent?, rest: List<IslandEvent>, unseen: Int, open: Boolean) {
         val changed = top?.key != event?.key || open != expanded
+        if (top?.key != event?.key) {
+            life = IslandLife(seconds())
+            reading = null
+        }
+        life.card.go(if (open && top != null) 1f else 0f, seconds())
         event = top
         others = rest
         badge = unseen
@@ -137,6 +174,12 @@ class IslandView(context: Context, private val host: Host, private val floating:
         val bh = s.height * look.heightScale * look.scale
         val e = event ?: return bw to bh
         val screen = resources.displayMetrics.widthPixels / d
+        if (designed(e)) {
+            painter.measure(IslandStore.values, data(e), d)
+            val wide = if (expanded) painter.cardW else painter.restW
+            val tall = if (expanded) painter.cardH else painter.restH
+            return wide / d + IslandPainter.MARGIN to tall / d + IslandPainter.MARGIN
+        }
         if (!expanded) {
             // A notch keeps its middle for the camera and grows a wing on each side.
             val wing = if (e.time != null) 62f else 46f
@@ -218,9 +261,14 @@ class IslandView(context: Context, private val host: Host, private val floating:
         } else this.width / 2f
         body.set(middle - width / 2 + dx, top, middle + width / 2 + dx, top + height)
         buttons.clear()
+        cardButtons.clear()
         seekBar.setEmpty()
         val e = event
         if (e == null && !look.showIdle) return
+        if (e != null && designed(e) && !host.moving) {
+            drawDesigned(canvas, e, middle + dx, top)
+            return
+        }
 
         outline(shape.style, body)
         paint.style = Paint.Style.FILL
@@ -265,6 +313,21 @@ class IslandView(context: Context, private val host: Host, private val floating:
             !w.settled || !h.settled || !content.settled || !shift.settled || shaking || alive -> postInvalidateOnAnimation()
             e?.time != null && e.time.frozenMs == null -> postInvalidateDelayed(250)
         }
+    }
+
+    private fun drawDesigned(canvas: Canvas, e: IslandEvent, middle: Float, top: Float) {
+        val values = IslandStore.values
+        val data = data(e)
+        val t = seconds()
+        painter.measure(values, data, d)
+        var cy = 0f
+        painter.draw(canvas, values, palette, data, life, t, d) { _, h ->
+            cy = top + h / 2
+            middle to cy
+        }
+        body.set(middle - painter.nowW / 2, top, middle + painter.nowW / 2, top + painter.nowH)
+        if (expanded) painter.buttons.forEach { (name, r) -> cardButtons += RectF(middle + r[0], cy + r[1], middle + r[2], cy + r[3]) to name }
+        if (t - life.shownAt < 2f || !w.settled || !h.settled || !shift.settled) postInvalidateOnAnimation() else postInvalidateDelayed(33)
     }
 
     private fun bubbleRoom() = if (!expanded && others.isNotEmpty()) 2 * 44f * min(others.size, 2) else 0f
@@ -521,6 +584,10 @@ class IslandView(context: Context, private val host: Host, private val floating:
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent) = true
             override fun onSingleTapUp(e: MotionEvent): Boolean {
+                cardButtons.firstOrNull { it.first.contains(e.x, e.y) }?.let {
+                    host.card(it.second)
+                    return true
+                }
                 val hit = buttons.firstOrNull { it.first.contains(e.x, e.y) }
                 // With nothing on double-tap there is no reason to wait and see if a second tap comes.
                 if (hit == null) {

@@ -331,88 +331,31 @@ time.sleep(2)
 # Back to a preset for the island
 page("ANIMATION")
 tap("Liquid Glass", exact=False, scroll=5)
-sh(f"am start -W -n {PKG}/.MainActivity")
-time.sleep(1.5)
-tap("Settings")
-tap("Island", scroll=2)
 sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
 page("ISLAND")
 shot("10-island-page")
-check("the island page opens", find("Use the island") and find("147 settings", exact=False), [n.get("text") for n in nodes() if n.get("text")][:12])
-
-
-def island():
-    """Position and size of the island's window, or None."""
-    text = sh("dumpsys window windows")
-    if "HyperEffects island" not in text:
-        return None
-    part = text[text.index("HyperEffects island"):]
-    m = re.search(r"frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", part)
-    return tuple(map(int, m.groups())) if m else (0, 0, 0, 0)
-
-
-def wait_island(there, seconds=12):
-    end = time.time() + seconds
-    while time.time() < end:
-        at = island()
-        if bool(at) == there:
-            return at or True
-        time.sleep(.4)
-    return None
-
-
-tap("Place")
+check("the one island page opens", find("Turn on the island"), [n.get("text") for n in nodes() if n.get("text")][:12])
+tap("Turn on the island", scroll=2)
+sh("input swipe 270 400 270 1000 150")
 time.sleep(1)
-shot("10-island-place")
-tap("Bottom right")
-at = wait_island(True)
-check("choosing a place shows the island there", at and at[2] > 540 and at[3] > 1200, at)
-shot("10-island-moved")
-wait_island(False)
-kept = sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml")
-check("the place is kept as X and Y", "&quot;x&quot;:500" in kept and "&quot;y&quot;:500" in kept, [l for l in kept.splitlines() if "island" in l])
-tap("Top")
-time.sleep(1)
-wait_island(False)
 tap("Looks")
 time.sleep(1)
 tap("On screen")
-check("the test button shows the island", wait_island(True), "")
+time.sleep(3)
+windows = sh("dumpsys window windows")
+count = len(re.findall(r"Window #\d+ Window\{[^}]*HyperEffects island\}", windows))
+check("trying it shows exactly one island", count == 1, count)
 shot("10-island-try")
 sh("input keyevent HOME")
-wait_island(False, 20)
 time.sleep(1)
 plug()
-at = wait_island(True)
-shot("10-island")
-check("the island floats over other apps", at and at[1] < 60, f"{at} {sh('dumpsys window | grep -i -m3 statusBars')}")
-if at:
-    at = island() or at  # it has settled by now
-    x, y = (at[0] + at[2]) // 2, (at[1] + at[3]) // 2
-    sh(f"input tap {x} {y}")
-    time.sleep(1.4)
-    shot("10-island-card")
-    big = island()
-    check("a tap opens the card", big and big[3] - big[1] > at[3] - at[1] + 60, f"{at} to {big}")
+time.sleep(3)
+shot("10-island-charging")
 sh("cmd battery unplug")
-check("unplugging closes the island", wait_island(False, 15), island())
-plug()
-at = wait_island(True)
-if at:
-    time.sleep(.6)
-    at = island() or at
-    x, y = (at[0] + at[2]) // 2, (at[1] + at[3]) // 2
-    sh(f"input swipe {x} {y} {x} {y + 500} 900")
-    time.sleep(1)
-    shot("10-island-dragged")
-    to = island()
-    kept = [l for l in sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml").splitlines() if 'name="island"' in l]
-    check("a finger drags the island and it stays there", to and to[1] - at[1] > 300, f"{at} to {to}, {kept}")
-else:
-    check("a finger drags the island and it stays there", False, "not shown")
-sh("cmd battery unplug")
-wait_island(False, 15)
-time.sleep(1)
+sh(f"am force-stop {PKG}")
+sh(f"sed -i '/island_enabled/d;/unlocked_mode/d' /data/data/{PKG}/shared_prefs/settings.xml")
+sh(f"am start -W -n {PKG}/.MainActivity")
+time.sleep(1.5)
 
 # Off means off
 sh(f"am start -W -n {PKG}/.MainActivity")
@@ -607,10 +550,10 @@ if not LSPOSED:
     sh(f"am force-stop {PKG}")
     sh("cmd battery unplug; cmd battery set temp 250")
     sh(f"appops set {PKG} ACCESS_RESTRICTED_SETTINGS allow")
-    page("LIVE")
+    page("ISLAND")
     time.sleep(2)
     shot("30-island-screen")
-    tap("Turn on the live island", scroll=3)
+    tap("Turn on the island", scroll=3)
     for n, chip in enumerate(("Charger connected", "Rain is coming", "Timer")):
         tap(chip, scroll=3)
         time.sleep(1.5)
@@ -665,7 +608,7 @@ if not LSPOSED:
         text = sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml")
         return tuple(re.findall(r'name="island_[xy]" value="([-\d.]+)"', text))
 
-    page("LIVE")
+    page("ISLAND")
     tap("Move the island", scroll=3)
     sh("settings put secure accessibility_enabled 1")
     time.sleep(4)
@@ -676,8 +619,6 @@ if not LSPOSED:
     shot("37-island-moved")
     moved = place()
     check("the island can be dragged", len(moved) == 2 and any(float(n) != 0 for n in moved), moved)
-    sh("input tap 170 150")
-    time.sleep(1.5)
     sh("input tap 170 150")
     time.sleep(2)
     shot("38-island-moved-open")

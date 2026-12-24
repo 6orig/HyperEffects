@@ -110,6 +110,10 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 
 private const val LOOKS = "Looks"
+private const val MAIN = "Island"
+
+/** The settings that shape the charging pill and its card; place and touches are the island's own. */
+private val DESIGN = Island.lookGroups + "Card"
 
 /** The page's own state: what to undo, and the preview's clock. */
 private class IslandDesk {
@@ -162,7 +166,6 @@ private class IslandDesk {
     }
 }
 
-private fun allow(context: Context) = context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
 @Composable
 fun IslandScreen() {
@@ -172,26 +175,15 @@ fun IslandScreen() {
     val scope = rememberCoroutineScope()
     val battery by rememberBattery()
     val desk = remember { IslandDesk() }
-    var group by rememberSaveable { mutableStateOf(LOOKS) }
+    var group by rememberSaveable { mutableStateOf(MAIN) }
+    val live = liveIslandItems()
     var query by rememberSaveable { mutableStateOf("") }
     var every by rememberSaveable { mutableStateOf(false) }
     var ask by remember { mutableStateOf<Ask?>(null) }
-    var allowed by remember { mutableStateOf(IslandOverlay.allowed(context)) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = IslandOverlay.allowed(context) }
     val v = IslandStore.values
-
-    /** With root the permission is granted at once; without it, Android's own page opens. */
-    fun permit(then: () -> Unit) {
-        scope.launch {
-            if (Root.granted) withContext(Dispatchers.IO) { Root.grantAll(context) }
-            allowed = IslandOverlay.allowed(context)
-            if (allowed) then() else runCatching { allow(context) }.onFailure { toast("Allow Display over other apps in Android's settings first") }
-        }
-    }
 
     fun set(c: Control, x: Any) {
         desk.change(c.key, v.with(c.key, x))
-        if (c.group == "Place") IslandOverlay.glimpse(context, battery)
     }
 
     fun act(what: String) {
@@ -216,7 +208,7 @@ fun IslandScreen() {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Island", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
-                Text("${Island.controls.all.size} settings, ${Island.looks.size} looks", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("One pill around your camera", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton({ desk.undo() }, enabled = desk.past.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
             var menu by remember { mutableStateOf(false) }
@@ -227,30 +219,26 @@ fun IslandScreen() {
                 }
             }
         }
-        Stage(desk, v, battery) { permit { IslandOverlay.show(context, battery, IslandOverlay.Why.TRIAL) } }
+        if (group != MAIN) Stage(desk, v, battery) {
+            if (!Prefs.islandEnabled) toast("Turn on the island first")
+            else IslandOverlay.show(context, battery, IslandOverlay.Why.TRIAL)
+        }
         Groups(group) { group = it }
 
         val list = rememberLazyListState()
         LaunchedEffect(group) { list.scrollToItem(0) }
         val found = when {
-            group == FIND -> Island.controls.all.filter { query.isNotBlank() && (it.title.contains(query.trim(), true) || it.group.contains(query.trim(), true) || it.options.any { o -> o.second.contains(query.trim(), true) }) }
+            group == FIND -> Island.controls.all.filter { it.group in DESIGN && query.isNotBlank() && (it.title.contains(query.trim(), true) || it.group.contains(query.trim(), true) || it.options.any { o -> o.second.contains(query.trim(), true) }) }
             else -> Island.controls.all.filter { it.group == group }
         }
         val hidden = if (group == FIND || every) 0 else found.count { !Island.useful(it, v) }
         LazyColumn(Modifier.weight(1f), list, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = BarSpace + 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (group == LOOKS) looks(v, allowed, desk, { permit {} }) { desk.change("look", it) }
-            if (group == "Place") item("map") {
-                ContentRow {
-                    PlacePicker(v.f(Island.X), v.f(Island.Y), "island", { x, y ->
-                        desk.change("map", IslandStore.values.with(Island.X, x).with(Island.Y, y))
-                        IslandOverlay.glimpse(context, battery)
-                    }) { MiniIsland(v, battery) }
-                }
-            }
+            if (group == MAIN) live()
+            if (group == LOOKS) looks(v) { desk.change("look", it) }
             if (group == FIND) item("find") { ContentRow { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Search ${Island.controls.all.size} settings") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true) } }
             items(found.filter { group == FIND || every || Island.useful(it, v) }, key = { it.key }) { c -> ControlRow(c, v[c.key], { set(c, it) }, { set(c, c.default) }) { ask = it } }
             if (group == FIND && query.isNotBlank() && found.isEmpty()) item("nothing") { InfoRow("Nothing found", "Try a shorter word") }
-            if (group != FIND && group != LOOKS) item("tools") {
+            if (group != FIND && group != LOOKS && group != MAIN) item("tools") {
                 ContentRow {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (group in Island.lookGroups) TextButton({ desk.change("look", found.fold(v) { a, c -> a.with(c.key, any(c)) }) }) { Icon(Icons.Rounded.Shuffle, null, Modifier.size(18.dp)); Text("Shuffle", Modifier.padding(start = 6.dp)) }
@@ -286,7 +274,7 @@ private fun surprise(now: Values): Values {
 @Composable
 private fun Groups(now: String, pick: (String) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(listOf(LOOKS) + Island.controls.groups + FIND) { g ->
+        items(listOf(MAIN, LOOKS) + Island.controls.groups.filter { it in DESIGN } + FIND) { g ->
             FilterChip(g == now, { pick(g) }, { Text(if (g == "Back") "Background" else g) }, shape = CircleShape, leadingIcon = if (g == FIND) ({ Icon(Icons.Rounded.Search, null, Modifier.size(18.dp)) }) else null)
         }
     }
@@ -336,16 +324,7 @@ private fun Stage(desk: IslandDesk, v: Values, battery: BatteryInfo, show: () ->
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.looks(v: Values, allowed: Boolean, desk: IslandDesk, permit: () -> Unit, wear: (Values) -> Unit) {
-    item("use") {
-        Group {
-            SwitchRow("Use the island", Prefs.unlockedMode == "pill", "When you plug in while using the phone. The lock screen keeps the full-screen animation.") {
-                Prefs.unlockedMode = if (it) "pill" else "full"
-                if (it && !allowed) permit()
-            }
-            if (!allowed) InfoRow("Display over other apps", "Android needs your permission to show the island") { FilledTonalButton(permit) { Text("Allow") } }
-        }
-    }
+private fun androidx.compose.foundation.lazy.LazyListScope.looks(v: Values, wear: (Values) -> Unit) {
     val saved = IslandStore.saved
     fun rows(title: String, all: List<Island.Ready>, mine: Boolean) {
         item("t$title") { Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp).semantics { heading() }) }
