@@ -123,11 +123,25 @@ object Island : IslandView.Host {
         lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         lp.title = name
         lp.windowAnimations = 0
+        stayStill(lp)
         if (Build.VERSION.SDK_INT >= 30) {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             lp.fitInsetsTypes = 0
         } else if (Build.VERSION.SDK_INT >= 28) {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+    }
+
+    /**
+     * Android slides a window to its new place when its size changes. The pill is drawn inside that
+     * window, so it was seen leaping sideways and gliding back.
+     */
+    private fun stayStill(lp: WindowManager.LayoutParams) {
+        if (Build.VERSION.SDK_INT >= 34) lp.setCanPlayMoveAnimation(false)
+        else runCatching {
+            // The same switch before it was public: PRIVATE_FLAG_NO_MOVE_ANIMATION.
+            val flags = WindowManager.LayoutParams::class.java.getField("privateFlags")
+            flags.setInt(lp, flags.getInt(lp) or 0x40)
         }
     }
 
