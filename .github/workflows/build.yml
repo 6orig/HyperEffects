@@ -38,7 +38,12 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
           fi
-          ./gradlew --no-daemon testDebugUnitTest assembleRelease 2>&1 | tee build.log
+          # Maven sometimes turns GitHub's machines away for a minute; anything else fails at once.
+          for try in 1 2 3; do
+            ./gradlew --no-daemon testDebugUnitTest assembleRelease 2>&1 | tee build.log && break
+            { [ $try -lt 3 ] && grep -q "Too Many Requests" build.log; } || exit 1
+            sleep 60
+          done
 
       - name: Show what went wrong
         if: failure()

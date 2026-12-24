@@ -23,6 +23,7 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import com.hypereffects.app.MainActivity
 import com.hypereffects.app.render.Island
@@ -182,6 +183,9 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
         val p = Point().also { wm.defaultDisplay.getRealSize(it) }
         screenW = p.x.toFloat()
         screenH = p.y.toFloat()
+        // What the bar really takes right now, which also fits landscape and a changed display size.
+        val inset = if (Build.VERSION.SDK_INT >= 30) runCatching { wm.maximumWindowMetrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top }.getOrNull() else null
+        if (inset != null) { bar = inset.toFloat(); return }
         @SuppressLint("InternalInsetResource", "DiscouragedApi")
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
         bar = if (id != 0) resources.getDimensionPixelSize(id).toFloat() else 28 * density

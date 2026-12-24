@@ -31,7 +31,11 @@ jobs:
         run: |
           exec > >(tee build.log) 2>&1
           trap 'echo "::error title=Build::$(tail -n 25 build.log | sed "s/%/%25/g" | awk "{printf \"%s%%0A\", \$0}")"' ERR
-          ./gradlew --no-daemon assembleRelease
+          for try in 1 2 3 4; do
+            if ./gradlew --no-daemon assembleRelease; then break; fi
+            if [ $try = 4 ] || ! grep -q "Too Many Requests" build.log; then false; fi
+            sleep 60
+          done
           cp app/build/outputs/apk/release/app-release.apk HyperEffects.apk
           sudo apt-get update -qq || true
           sudo apt-get install -y -qq ffmpeg imagemagick
