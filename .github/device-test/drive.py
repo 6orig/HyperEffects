@@ -393,8 +393,8 @@ if at:
     big = island()
     check("a tap opens the panel", big and big[3] - big[1] > at[3] - at[1] + 60, f"{at} to {big}")
     if big:
-        # Tap where the island was, which is outside the panel, so it closes.
-        x, y = (at[0] + at[2]) // 2, (at[1] + at[3]) // 2
+        # Tap the top of the panel, which is the island itself, so it closes again.
+        x, y = (big[0] + big[2]) // 2, big[1] + 40
         sh(f"input tap {x} {y}")
         time.sleep(1.4)
         shot("10-island-panel-closed")
@@ -409,7 +409,7 @@ if at:
     at = island() or at
     x, y = (at[0] + at[2]) // 2, (at[1] + at[3]) // 2
     sh(f"input swipe {x} {y} {x} {y + 500} 900")
-    time.sleep(.4)
+    time.sleep(1.2)
     to = island()
     shot("10-island-dragged")
     kept = [l for l in sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml").splitlines() if 'name="island"' in l]
