@@ -137,7 +137,7 @@ private class IslandDesk {
             "enter", "bead_first", "enter_speed", "bounce", "motion_blur", "reveal", "rings", "fill_time", "count_up", "look" -> replay()
             "leave", "leave_speed" -> { life.leavingAt = time; replayAt = time + .8f }
         }
-        val card = Island.controls.byKey[key]?.group == "Card"
+        val card = Island.controls.byKey[key]?.group in setOf("Card", "Expand", "Graphs", "Inside", "Pages")
         val bead = key in setOf("bead_show", "bead_size", "shrink")
         life.card.go(if (card) 1f else 0f, time)
         life.bead.go(if (bead) 1f else 0f, time)

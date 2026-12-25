@@ -110,9 +110,15 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
     private val born = SystemClock.uptimeMillis()
     private val life = IslandLife(.02f)
     private val power = ArrayList<Float>()
+    private val amps = ArrayList<Float>()
+    private val volts = ArrayList<Float>()
+    private val temps = ArrayList<Float>()
+    private val levels = ArrayList<Float>()
+    /** Which page of the panel is showing. */
+    private var pageAt = 0
     private val made = why == IslandOverlay.Why.TRIAL || why == IslandOverlay.Why.GLIMPSE
-    private var data: IslandData = read()
     private var seen: Values = IslandStore.values
+    private var data: IslandData = read()
     private var attached = false
     private var screenW = 0f
     private var screenH = 0f
@@ -147,8 +153,13 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
 
     private fun read(): IslandData {
         if (made && !info.connected) return IslandStore.sample(info.level)
-        if (info.watts > 0) { power += info.watts; if (power.size > 40) power.removeAt(0) }
-        return IslandStore.data(info, status, power.toList())
+        val keep = (seen.f("graph_time") / seen.f("every").coerceAtLeast(1f)).toInt().coerceIn(4, 120)
+        if (info.watts > 0) { power += info.watts; if (power.size > keep) power.removeAt(0) }
+        if (info.amps > 0) { amps += info.amps; if (amps.size > keep) amps.removeAt(0) }
+        if (info.volts > 0) { volts += info.volts; if (volts.size > keep) volts.removeAt(0) }
+        if (info.tempC > 0) { temps += info.tempC; if (temps.size > keep) temps.removeAt(0) }
+        levels += info.level.toFloat(); if (levels.size > keep) levels.removeAt(0)
+        return IslandStore.data(info, status, power.toList(), amps.toList(), volts.toList(), temps.toList(), levels.toList())
     }
 
     // ---- The window
@@ -158,12 +169,14 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
         look()
         if (seen.b("card_first")) { life.card.go(1f, now()); busy() }
         fit(false)
+        if (why == IslandOverlay.Why.CHARGE && seen.b("expand_auto") && seen.s("expand") != "none") openPanel()
         wm.addView(this, lp)
         attached = true
         context.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         contentDescription = "Charging island, ${data.status}, ${data.level} percent"
-        if (seen.b("card_first")) postDelayed(closeCard, (seen.f("card_close") * 1000).toLong()) else arm()
+        if (life.card.to == 1f && closeAfter() > 0) postDelayed(closeCard, closeAfter()) else arm()
         postDelayed(tick, (seen.f("every") * 1000).toLong())
+        postDelayed(pageTick, (seen.f("expand_page_time") * 1000).toLong().coerceAtLeast(500))
         postDelayed(settle, 1600)
     }
 
@@ -171,6 +184,7 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
         if (!attached) return
         attached = false
         removeCallbacks(tick)
+        removeCallbacks(pageTick)
         removeCallbacks(end)
         removeCallbacks(closeCard)
         removeCallbacks(settle)
@@ -204,8 +218,9 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
     private fun behind(t: Float): Boolean {
         val out = if (life.leavingAt < 0) 0f else ((t - life.leavingAt) / IslandPainter.leaveTime(seen)).coerceIn(0f, 1f)
         val step = (8 * smooth(0f, .35f, t - life.shownAt) * (1 - out)).roundToInt() / 8f
-        val dim = seen.f("dim") * step
-        val blur = if (Build.VERSION.SDK_INT >= 31) (seen.f("blur_behind") * 110 * step).roundToInt() else 0
+        val panel = life.card.to > .5f && seen.s("expand") != "none"
+        val dim = (if (panel) seen.f("expand_dim") else seen.f("dim")) * step
+        val blur = if (Build.VERSION.SDK_INT >= 31) ((if (panel) seen.f("expand_blur") else seen.f("blur_behind")) * 110 * step).roundToInt() else 0
         if (lp.dimAmount == dim && (Build.VERSION.SDK_INT < 31 || lp.blurBehindRadius == blur)) return false
         lp.dimAmount = dim
         lp.flags = if (dim > 0) lp.flags or WindowManager.LayoutParams.FLAG_DIM_BEHIND else lp.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
@@ -225,10 +240,35 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
     private fun above() = (if (seen.b("below_bar")) bar else 0f) + if (seen.s("shape") == "notch") 0f else side()
 
     /** Where the middle of the island goes on the screen when it is this big. */
-    private fun place(w: Float, h: Float) = Pair(
-        Island.spot(setting(Island.X), w, side(), screenW - side(), seen.b("hang")),
-        Island.spot(setting(Island.Y), h, above(), screenH - side(), seen.b("hang")),
-    )
+    private fun place(w: Float, h: Float): Pair<Float, Float> {
+        val x = Island.spot(setting(Island.X), w, side(), screenW - side(), seen.b("hang"))
+        val y = Island.spot(setting(Island.Y), h, above(), screenH - side(), seen.b("hang"))
+        val c = life.card.to
+        if (c <= 0f || seen.s("expand") == "none") return x to y
+        val sh = panelShift()
+        return x + sh.first * c to y + sh.second * c
+    }
+
+    /** Where the panel sits in relation to the island, so it can grow away from the edge. */
+    private fun panelShift(): Pair<Float, Float> {
+        val gap = seen.f("expand_gap") * density
+        val iw = painter.restW
+        val ih = painter.restH
+        val pw = painter.cardW
+        val ph = painter.cardH
+        return when (seen.s("expand_dir")) {
+            "up" -> 0f to -(ih / 2 + gap + ph / 2)
+            "down" -> 0f to (ih / 2 + gap + ph / 2)
+            "left" -> -(iw / 2 + gap + pw / 2) to 0f
+            "right" -> (iw / 2 + gap + pw / 2) to 0f
+            "away" -> {
+                val x = if (setting(Island.X) > 40f) -1f else if (setting(Island.X) < -40f) 1f else 0f
+                val y = if (setting(Island.Y) > 40f) -1f else if (setting(Island.Y) < -40f) 1f else 0f
+                x * (iw / 2 + gap + pw / 2) to y * (ih / 2 + gap + ph / 2)
+            }
+            else -> 0f to 0f
+        }
+    }
 
     /** Makes the window just large enough: for every form the island is changing between, or once [settled], for the one it has. */
     private fun fit(settled: Boolean) {
@@ -290,7 +330,8 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
                 info = BatteryInfo.read(context)
                 if (seen.b("go_full") && why == IslandOverlay.Why.CHARGE && (info.full || info.level >= 100)) return leave()
             }
-            data = read()
+            if (seen.b("int_live") || life.card.to < 1f) data = read()
+            if (!info.connected && why == IslandOverlay.Why.CHARGE && seen.b("int_close_on_unplug")) closePanel()
             postDelayed(this, (seen.f("every") * 1000).toLong())
         }
     }
@@ -323,7 +364,17 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
         postDelayed({ IslandOverlay.gone(this) }, (IslandPainter.leaveTime(seen) * 1000).toLong() + 20)
     }
 
-    private val closeCard = Runnable { card(false) }
+    private val closeCard = Runnable {
+        if (heldX != null && seen.b("expand_hold")) postDelayed(closeCard, 400)
+        else if (seen.b("int_keep_open")) postDelayed(closeCard, 1000)
+        else card(false)
+    }
+
+    /** How long the panel stays open by itself; 0 means it never closes alone. */
+    private fun closeAfter(): Long {
+        val s = if (seen.s("expand") != "none") seen.f("expand_close_after") else seen.f("card_close")
+        return (s * 1000).toLong()
+    }
 
     private fun card(open: Boolean) {
         growing = true
@@ -331,7 +382,54 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
         life.card.go(if (open) 1f else 0f, now())
         busy()
         removeCallbacks(closeCard)
-        if (open) { removeCallbacks(end); postDelayed(closeCard, (seen.f("card_close") * 1000).toLong()) } else arm()
+        if (open) { removeCallbacks(end); val after = closeAfter(); if (after > 0) postDelayed(closeCard, after) } else arm()
+    }
+
+    /** Opens the panel, which is what a tap on the island does. */
+    private fun openPanel() {
+        if (seen.s("expand") == "none") { card(true); return }
+        growing = true
+        life.bead.go(0f, now())
+        life.card.go(1f, now())
+        life.page.go(0f, now())
+        busy()
+        removeCallbacks(end)
+        removeCallbacks(closeCard)
+        val after = closeAfter()
+        if (after > 0) postDelayed(closeCard, after)
+        if (seen.b("expand_haptics")) buzz(HapticFeedbackConstants.CONFIRM)
+        if (seen.b("int_read_aloud")) runCatching { SoundPlayer.speak(context, "${data.level} percent") }
+    }
+
+    private fun closePanel() {
+        growing = true
+        life.card.go(0f, now())
+        busy()
+        arm()
+    }
+
+    /** Turns to another page of the panel. */
+    private fun page(p: Int, quiet: Boolean = false) {
+        val pages = seen.f("expand_pages").toInt().coerceIn(1, 4)
+        pageAt = ((p % pages) + pages) % pages
+        life.page.go(pageAt.toFloat(), now())
+        if (!quiet) buzz(HapticFeedbackConstants.CLOCK_TICK)
+        invalidate()
+    }
+
+    /** Turns the pages by themselves, for as long as the panel is open. */
+    private val pageTick: Runnable = object : Runnable {
+        override fun run() {
+            if (!attached) return
+            if (life.card.to == 1f && seen.s("expand_page_by") == "time" && seen.f("expand_pages") > 1) page(pageAt + 1, true)
+            postDelayed(this, (seen.f("expand_page_time") * 1000).toLong().coerceAtLeast(500))
+        }
+    }
+
+    private fun refresh() {
+        info = BatteryInfo.read(context)
+        data = read()
+        invalidate()
     }
 
     private val at = IntArray(2)
@@ -353,17 +451,29 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
 
     // ---- Touch
 
-    private fun buzz(kind: Int = HapticFeedbackConstants.VIRTUAL_KEY) { if (seen.b("buzz")) performHapticFeedback(kind) }
+    private fun buzz(kind: Int = HapticFeedbackConstants.VIRTUAL_KEY) { if (seen.b("buzz") || seen.b("int_buzz")) performHapticFeedback(kind) }
 
     private fun act(what: String) {
         if (what == "none") return
         buzz()
         when (what) {
-            "card" -> card(life.card.to < 1)
+            "card", "expand" -> if (life.card.to < 1f) openPanel() else closePanel()
             "hide" -> leave()
             "bead" -> { growing = life.card.to == 1f; life.card.go(0f, now()); life.bead.go(1f, now()); busy(); arm() }
-            "full" -> { leave(); ChargeHandler.preview(context, withSound = false) }
+            "close" -> closePanel()
+            "next" -> page(pageAt + 1)
+            "page1" -> page(0)
+            "page2" -> page(1)
+            "page3" -> page(2)
+            "page4" -> page(3)
+            "refresh" -> refresh()
+            "sound" -> runCatching { SoundPlayer.play(context, Prefs.soundConnect) }
+            "preview", "full" -> { leave(); ChargeHandler.preview(context, withSound = false) }
             "app" -> { leave(); runCatching { context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            "row1", "row2", "row3", "row4", "row5", "row6" -> {
+                val w = seen.s("int_tap_reading")
+                if (w != "none") act(w)
+            }
         }
     }
 
@@ -377,9 +487,17 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
         override fun onDown(e: MotionEvent) = true
 
         private fun tap(e: MotionEvent) {
-            if (life.bead.to == 1f) { buzz(); card(false); return }
+            if (life.bead.to == 1f) { buzz(); if (seen.b("expand_open_from_bead")) openPanel() else closePanel(); return }
             val (x, y) = place(painter.nowW, painter.nowH)
-            if (life.card.to == 1f) painter.buttons.firstOrNull { (_, r) -> e.rawX - x in r[0]..r[2] && e.rawY - y in r[1]..r[3] }?.let { return act(it.first) }
+            if (life.card.to == 1f) {
+                val hit = painter.buttons.firstOrNull { (_, r) -> e.rawX - x in r[0]..r[2] && e.rawY - y in r[1]..r[3] }
+                if (hit != null) { act(hit.first); return }
+                if (seen.b("expand_lock")) return
+                val what = seen.s("int_tap")
+                if (what != "none") act(what)
+                if (what == "collapse" || what == "none" && seen.b("expand_tap_again")) closePanel()
+                return
+            }
             act(seen.s("tap"))
         }
 
@@ -401,7 +519,10 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (life.leavingAt >= 0) return false
-        if (e.actionMasked == MotionEvent.ACTION_DOWN && !hits(e)) return false
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && !hits(e)) {
+            if (life.card.to == 1f && seen.b("expand_tap_out")) closePanel()
+            return false
+        }
         gestures.onTouchEvent(e)
         // The window moves with the finger, so only positions on the screen say how fast it goes.
         val onScreen = MotionEvent.obtain(e).apply { setLocation(e.rawX, e.rawY) }
@@ -438,9 +559,13 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
                 val x = heldX
                 val y = heldY
                 val flick = e.actionMasked == MotionEvent.ACTION_UP && seen.b("swipe") && up > 900 * density && downY - e.rawY in slop.toFloat()..150 * density
+                val pull = e.actionMasked == MotionEvent.ACTION_UP && life.card.to == 1f && seen.b("int_pull") && e.rawY - downY > 140 * density
+                val side = -(speed?.xVelocity ?: 0f)
                 heldX = null
                 heldY = null
-                if (flick) { buzz(); leave() }
+                if (life.card.to == 1f && seen.b("int_swipe") && abs(side) > 600 * density && abs(e.rawX - downX) > 90 * density) page(if (side > 0) pageAt + 1 else pageAt - 1)
+                if (pull) { buzz(); refresh() }
+                if (flick) { buzz(); if (life.card.to == 1f && seen.b("expand_swipe")) closePanel() else leave() }
                 else if (x != null && y != null) {
                     IslandStore.values = IslandStore.values.with(Island.X, x).with(Island.Y, y)
                     busy()

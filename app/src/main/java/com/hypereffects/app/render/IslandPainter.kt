@@ -41,6 +41,8 @@ class IslandLife(var shownAt: Float) {
     val card = Glide(0f)
     /** 1 when it has shrunk to a bead. */
     val bead = Glide(0f)
+    /** Which page of the panel is showing, a number that can sit between two. */
+    val page = Glide(0f)
     var leavingAt = -1f
 }
 
@@ -88,6 +90,14 @@ class IslandPainter {
     private var t = 0f
     private var leftW = 0f
     private var rightW = 0f
+    /** The panel's own movement while it opens, and how far open it is. */
+    private var pdx = 0f
+    private var pdy = 0f
+    private var psx = 1f
+    private var psy = 1f
+    private var pturn = 0f
+    private var pfade = 1f
+    private var cardNow = 0f
 
     companion object {
         /** Room around the island for its glow, sparks and movement, in dp. */
@@ -139,13 +149,46 @@ class IslandPainter {
         val parts = listOf(icon, leftW, rightW).filter { it > 0 }
         val wide = v.f("width") * d
         restW = max(if (v.b("fit")) min(2 * v.f("pad") * d + parts.sum() + gap * (parts.size - 1).coerceAtLeast(0) + 2 * d, wide) else wide, min(restH, wide))
-        cardW = max(v.f("card_width") * d, restW)
-        cardH = restH + 8 * d
-        if (v.b("card_bar")) cardH += 22 * d
-        cardH += (Island.cells(data, v).size + columns() - 1) / columns() * 44 * d
-        if (v.b("card_graph")) cardH += 62 * d
-        if (v.b("card_buttons")) cardH += 46 * d
+        cardW = max(if (v.s("expand") == "none") v.f("card_width") * d else v.f("expand_w") * d, restW)
+        cardH = max(panelH(data, restH), restH)
         beadD = restH.coerceAtMost(72 * d) * v.f("bead_size")
+    }
+
+    /** How tall the panel has to be for its tallest page. */
+    private fun panelH(data: IslandData, restH: Float): Float {
+        if (v.s("expand") == "none") {
+            var h = restH + 8 * d
+            if (v.b("card_bar")) h += 22 * d
+            h += (Island.cells(data, v).size + columns() - 1) / columns() * 44 * d
+            if (v.b("card_graph")) h += 62 * d
+            if (v.b("card_buttons")) h += 46 * d
+            return h
+        }
+        val pages = v.f("expand_pages").toInt().coerceIn(1, 4)
+        var most = 0f
+        for (p in 0 until pages) most = max(most, pageH(data, p))
+        return max(most, v.f("expand_h") * d)
+    }
+
+    private fun pageH(data: IslandData, page: Int): Float {
+        var h = (if (v.b("expand_header")) 56 else 14) * d + 14 * d
+        when (Island.pageKind(v, page)) {
+            "clock" -> h += (if (v.b("int_clock")) 92 else 26) * d + if (v.b("int_clock_date")) 20 * d else 0f
+            "summary" -> {
+                if (v.b("card_bar")) h += 22 * d
+                h += (Island.cells(data, v).size + columns() - 1) / columns() * 40 * d
+                if (v.b("card_graph")) h += 56 * d
+                h += Island.graphsOn(v, page).size * v.f("graph_h") * d
+            }
+            else -> {
+                h += Island.graphsOn(v, page).size * v.f("graph_h") * d
+                h += Island.rowsOn(v, page).size * 42 * d
+            }
+        }
+        if (v.b("int_status")) h += 18 * d
+        if (v.b("int_buttons")) h += 44 * d
+        if (v.f("expand_pages") > 1 && v.b("expand_dots")) h += 22 * d
+        return h
     }
 
     private fun columns() = v.f("card_columns").toInt().coerceAtLeast(1)
@@ -216,7 +259,8 @@ class IslandPainter {
         val h = b - tp
         val shape = v.s("shape")
         val most = min(r - l, h) / 2
-        val rad = lerp(v.f("corner") * most, min(v.f("card_corner") * d, most), card.coerceIn(0f, 1f)).coerceIn(0f, most)
+        val cardCorner = if (v.s("expand") != "none") v.f("expand_corner") * d else v.f("card_corner") * d
+        val rad = lerp(v.f("corner") * most, min(cardCorner, most), card.coerceIn(0f, 1f)).coerceIn(0f, most)
         val mid = (tp + b) / 2
         add((l + r) / 2, tp)
         when (shape) {
@@ -311,13 +355,34 @@ class IslandPainter {
 
     private fun shapeAt(life: IslandLife, now: Float) {
         val b = v.f("bounce")
-        val card = life.card.value(now, b * .8f)
+        val cb = if (v.s("expand") != "none") (v.f("expand_bounce") / v.f("expand_speed").coerceAtLeast(.3f)).coerceIn(0f, 1.2f) else b * .8f
+        val card = life.card.value(now, cb)
         val bead = life.bead.value(now, b * .8f)
         nowW = max(lerp(lerp(lerp(restH, restW, open(life, now)), cardW, card), beadD, bead), 4 * d)
         nowH = max(lerp(lerp(restH, cardH, card), beadD, bead), 4 * d)
         dx = 0f; dy = 0f; sx = 1f; sy = 1f; turn = v.f("tilt"); fade = 1f
         pose(v.s("enter"), 1 - spring((now - life.shownAt) * v.f("enter_speed"), b))
         if (life.leavingAt >= 0) { val k = ((now - life.leavingAt) * v.f("leave_speed") / LEAVE).coerceIn(0f, 1f); pose(v.s("leave"), k * k) }
+        val c = card.coerceIn(0f, 1f)
+        cardNow = c
+        pdx = 0f; pdy = 0f; psx = 1f; psy = 1f; pturn = 0f; pfade = 1f
+        if (c > 0f && v.s("expand") != "none") {
+            val q = 1 - c
+            when (v.s("expand_style")) {
+                "pop" -> { psx = 1 + .2f * q; psy = 1 + .2f * q }
+                "unfold" -> psx = c.coerceAtLeast(.02f)
+                "flip" -> psy = c.coerceAtLeast(.02f)
+                "spin" -> pturn = q * 200
+                "stretch" -> { psx = .5f + .5f * c; psy = 1.25f - .25f * c }
+                "zoom" -> { psx = .25f + .75f * c; psy = .25f + .75f * c }
+                "grow" -> { psx = c.coerceAtLeast(.02f); psy = c.coerceAtLeast(.02f) }
+                "slide" -> pdx = q * 240 * d * if (v.s("expand_dir") == "left") -1 else 1
+                "fade" -> pfade = c
+            }
+            if (v.b("int_float")) { pdx += sin(now * 1.7f) * 5 * d; pdy += cos(now * 1.3f) * 5 * d }
+            if (v.b("int_breathe")) { psx *= 1 + sin(now * 2.2f) * .02f; psy *= 1 + sin(now * 2.2f) * .02f }
+            pfade *= v.f("expand_alpha")
+        }
         val i = now * v.f("idle_speed")
         val a = v.f("idle_size")
         when (v.s("idle")) {
@@ -362,7 +427,7 @@ class IslandPainter {
         val l = -w / 2
         val top = -h / 2
         enter(c, place)
-        val see = fade * v.f("opacity")
+        val see = fade * v.f("opacity") * lerp(1f, pfade, cardNow)
         val far = (MARGIN + 14) * d
         val layered = see < .995f
         if (layered) c.saveLayerAlpha(l - far, top - far, -l + far, -top + far, (see * 255).toInt())
@@ -374,18 +439,21 @@ class IslandPainter {
         val effect = v.s("sparks")
         if (effect != "none" && effect != "snow" && effect != "rain") sparks(c, effect, l, top, w, h)
 
-        ground(c, l, top, w, h)
+        ground(c, l, top, w, h, card)
         c.save()
         c.clipPath(body)
-        level(c, l, top, w, h, data.level / 100f * (1 - exp(-3.6f / v.f("fill_time") * (t - .15f).coerceAtLeast(0f))), lerp(1f, .55f, card))
+        if (card < .6f) level(c, l, top, w, h, data.level / 100f * (1 - exp(-3.6f / v.f("fill_time") * (t - .15f).coerceAtLeast(0f))), lerp(1f, .55f, card))
         if (effect == "snow" || effect == "rain") inside(c, effect == "snow", l, top, w, h)
         light(c, l, top, w, h)
         c.restore()
         edge(c, l, top, w, h, card)
 
-        row(c, l, top, w, h, open(life, now).coerceIn(0f, 1f) * (1 - bead), bead, card)
+        val panel = v.s("expand") != "none"
+        val away = panel && card > .5f && v.b("expand_island_away")
+        val islandScale = if (panel) lerp(1f, v.f("expand_island_scale"), card) else 1f
+        row(c, l, top, w, h, open(life, now).coerceIn(0f, 1f) * (1 - bead) * (if (away) 0f else islandScale), bead, card)
         buttons.clear()
-        if (card > .4f) details(c, l, top, w, ((card - .4f) / .6f).coerceIn(0f, 1f))
+        if (card > .4f) details(c, l, top, w, ((card - .4f) / .6f).coerceIn(0f, 1f), life, now)
         if (layered) c.restore()
         c.restore()
     }
@@ -396,6 +464,11 @@ class IslandPainter {
         c.translate(x + dx, y + dy)
         c.rotate(turn)
         c.scale(max(sx, .001f), max(sy, .001f))
+        if (cardNow > 0f) {
+            c.translate(pdx * cardNow, pdy * cardNow)
+            c.rotate(pturn * cardNow)
+            c.scale(max(psx, .001f), max(psy, .001f))
+        }
     }
 
     private fun stroke(k: Int, wide: Float) {
@@ -443,7 +516,49 @@ class IslandPainter {
         }
     }
 
-    private fun ground(c: Canvas, l: Float, top: Float, w: Float, h: Float) {
+    /** The panel's own background, which follows its own colour settings. */
+    private fun panelGround(c: Canvas, l: Float, top: Float, w: Float, h: Float) {
+        val light = v.f("expand_back_light")
+        val main = hsv(v.f("expand_back_hue"), .7f, light)
+        when (v.s("expand_back")) {
+            "theme" -> flat(pal.deep)
+            "black" -> flat(BLACK)
+            "white" -> flat(0xFFF8F8FC.toInt())
+            "own" -> flat(main)
+            "blend" -> {
+                val other = hsv(v.f("expand_back_hue2"), .7f, light)
+                gradient(LinearGradient(0f, top, 0f, top + h, main, other, Shader.TileMode.CLAMP))
+            }
+            "glass" -> gradient(LinearGradient(0f, top, 0f, top + h, main.withAlpha(.55f), main.withAlpha(.25f), Shader.TileMode.CLAMP))
+            else -> return
+        }
+        c.drawPath(body, fill)
+        fill.shader = null
+    }
+
+    private fun panelEdge(c: Canvas, l: Float, top: Float, w: Float, h: Float) {
+        if (!v.b("expand_border")) return
+        trace(l, top, -l, -top, 1f)
+        whole(path)
+        val k = panelBorder()
+        val a = v.f("expand_alpha").coerceIn(0f, 1f)
+        if (v.b("expand_shadow")) {
+            line.setShadowLayer(14 * d, 0f, 8 * d, BLACK.withAlpha(.5f * a))
+            stroke(k.withAlpha(a), v.f("expand_border_width") * d)
+            c.drawPath(path, line)
+            line.clearShadowLayer()
+        } else {
+            stroke(k.withAlpha(a), v.f("expand_border_width") * d)
+            c.drawPath(path, line)
+        }
+        if (v.f("expand_glow") > 0f) {
+            stroke(panelBorder().withAlpha(v.f("expand_glow") * a * .6f), 6 * d)
+            c.drawPath(path, line)
+        }
+    }
+
+    private fun ground(c: Canvas, l: Float, top: Float, w: Float, h: Float, card: Float) {
+        if (card > .5f && v.s("expand") != "none") { panelGround(c, l, top, w, h); return }
         val sat = v.f("back_sat")
         val bright = v.f("back_light")
         val main = hsv(v.f("back_hue"), sat, bright)
@@ -611,6 +726,7 @@ class IslandPainter {
     }
 
     private fun edge(c: Canvas, l: Float, top: Float, w: Float, h: Float, card: Float) {
+        if (card > .5f && v.s("expand") != "none") { panelEdge(c, l, top, w, h); return }
         val style = v.s("line")
         if (style == "none") return
         val g = v.f("line_gap") * d
@@ -824,48 +940,450 @@ class IslandPainter {
         c.restore()
     }
 
-    private fun details(c: Canvas, l: Float, top: Float, w: Float, a: Float) {
-        val pad = 18 * d
+    private fun details(c: Canvas, l: Float, top: Float, w: Float, a: Float, life: IslandLife, now: Float) {
+        val pad = 20 * d
         val x = l + pad
         val wide = w - 2 * pad
-        var y = top + restH + 2 * d + (1 - a) * 12 * d
-        val ink = colour("text")
-        val accent = colour("fill").let { if (v.s("fill_colour") == "black") ink else it }
+        val ink = panelInk()
+        val pages = v.f("expand_pages").toInt().coerceIn(1, 4)
+        val pg = life.page.value(now, .5f).coerceIn(0f, pages - 1f)
+        val at = pg.toInt().coerceIn(0, pages - 1)
+        val move = pg - at
+        val effect = v.s("expand_page_effect")
+        val pa = a * (if (effect == "fade") 1 - move * .6f else 1f)
+        val px = if (effect == "slide") -move * wide * .3f else 0f
+        val py = if (effect == "flip") 1 - move * .25f else 1f
         c.save()
         c.clipPath(body)
+        var y = top + (if (v.b("expand_header")) 56 else 14) * d
+        if (v.b("expand_header")) y = header(c, x, top + 16 * d, wide, a, ink)
+        c.save()
+        c.translate(px, 0f)
+        c.scale(1f, max(py, .02f), 0f, y)
+        pageContent(c, x, y, wide, at, pa, ink)
+        c.restore()
+        if (v.b("int_status")) {
+            val s = v.s("int_status_own").ifBlank { data.status }
+            type(11 * d * v.f("int_text_size"))
+            words(c, s, x, -top - (if (v.b("int_buttons")) 50 else 14) * d, wide, 11 * d, ink, a * .75f)
+        }
+        if (v.b("int_buttons")) panelButtons(c, x, -top - (if (pages > 1 && v.b("expand_dots")) 20 else 6) * d - 38 * d, wide, a, ink)
+        if (pages > 1 && v.b("expand_dots")) pageDots(c, 0f, -top - 13 * d, wide, at, pages, a, ink)
+        text.clearShadowLayer()
+        c.restore()
+    }
+
+    /** What the current page of the panel shows. */
+    private fun pageContent(c: Canvas, x: Float, y: Float, wide: Float, page: Int, a: Float, ink: Int) {
+        when (Island.pageKind(v, page)) {
+            "clock" -> panelClock(c, x, y, wide, a, ink)
+            "summary" -> summary(c, x, y, wide, page, a, ink)
+            else -> {
+                var cy = y
+                for (i in Island.graphsOn(v, page)) {
+                    chart(c, x, cy, wide, v.f("graph_h") * d, i, a, ink)
+                    cy += v.f("graph_h") * d
+                }
+                for (r in Island.rowsOn(v, page)) {
+                    panelRow(c, x, cy, wide, r, a, ink)
+                    cy += 42 * d
+                }
+            }
+        }
+    }
+
+    /** The icon, title and second line at the top of the panel. Returns where the content starts. */
+    private fun header(c: Canvas, x: Float, y: Float, wide: Float, a: Float, ink: Int): Float {
+        val iconId = v.s("expand_icon")
+        val size = 24 * d
+        val tx = x + if (iconId == "none") 0f else size + 10 * d
+        val title = v.s("expand_title").ifBlank { data.status }
+        val sub = v.s("expand_sub").ifBlank { data.plug }
+        type(16 * d * v.f("int_text_size"))
+        words(c, title, tx, y + 18 * d, wide - (tx - x) - 6 * d, 16 * d, headerInk(), a)
+        type(11 * d * v.f("int_text_size"))
+        words(c, sub, tx, y + 35 * d, wide - (tx - x), 11 * d, ink, a * .7f)
+        if (iconId != "none") icon(c, x + size / 2, y + 23 * d, size, a, false)
+        return y + 54 * d
+    }
+
+    private fun panelClock(c: Canvas, x: Float, y: Float, wide: Float, a: Float, ink: Int) {
+        val size = (if (v.b("int_clock")) 44 else 20) * d * v.f("int_clock_size")
+        val s = if (v.b("int_clock_blink") && (t * 2).toInt() % 2 == 1) data.clock.replace(":", " ") else data.clock
+        type(size)
+        words(c, s, x, y + size * .9f, wide, size, headerInk(), a)
+        if (v.b("int_clock_date")) {
+            type(13 * d * v.f("int_text_size"))
+            words(c, data.date, x, y + size * 1.35f, wide, 13 * d, ink, a * .85f)
+        }
+    }
+
+    /** One reading on the panel, which can be tapped. */
+    private fun panelRow(c: Canvas, x: Float, y: Float, wide: Float, i: Int, a: Float, ink: Int) {
+        val source = v.s("int_row_$i")
+        val name = Island.sourceName(source)
+        val value = Island.reading(source, data, v)
+        val accent = accentInk()
+        when (v.s("int_row_style")) {
+            "pill" -> {
+                flat(accent.withAlpha(.18f * a))
+                c.drawRoundRect(x, y, x + wide, y + 36 * d, 18 * d, 18 * d, fill)
+                type(11 * d * v.f("int_text_size"))
+                words(c, name, x + 14 * d, y + 13 * d, wide - 20 * d, 11 * d, ink, a * .7f)
+                type(16 * d * v.f("int_text_size"))
+                words(c, value, x + 14 * d, y + 30 * d, wide - 20 * d, 16 * d, accent, a)
+            }
+            "big" -> {
+                type(11 * d * v.f("int_text_size"))
+                words(c, name, x, y + 12 * d, wide - 80 * d, 11 * d, ink, a * .7f)
+                type(24 * d * v.f("int_text_size"))
+                words(c, value, x, y + 34 * d, wide, 24 * d, ink, a)
+            }
+            else -> {
+                type(11 * d * v.f("int_text_size"))
+                words(c, name, x, y + 13 * d, wide * .5f, 11 * d, ink, a * .7f)
+                type(16 * d * v.f("int_text_size"))
+                words(c, value, x + wide * .42f, y + 15 * d, wide * .58f, 16 * d, accent, a)
+            }
+        }
+        buttons += "row$i" to floatArrayOf(x, y - 4 * d, x + wide, y + 38 * d)
+    }
+
+    /** The buttons along the bottom of the panel. */
+    private fun panelButtons(c: Canvas, x: Float, y: Float, wide: Float, a: Float, ink: Int) {
+        val count = (1..4).count { v.s("int_button_$it") != "none" }
+        if (count == 0) return
+        val gap = 8 * d
+        val bw = (wide - gap * (count - 1)) / count
+        val r = when (v.s("int_button_style")) {
+            "round" -> 12 * d
+            "square" -> 4 * d
+            else -> 19 * d
+        }
+        for (i in 1..count) {
+            val id = v.s("int_button_$i")
+            val bx = x + (i - 1) * (bw + gap)
+            flat(ink.withAlpha(.13f * a))
+            c.drawRoundRect(bx, y, bx + bw, y + 36 * d, r, r, fill)
+            type(13 * d * v.f("int_text_size"))
+            val s = v.s("int_button_${i}_words").ifBlank { actionName(id) }
+            words(c, s, bx + 6 * d, y + 22 * d, bw - 12 * d, 13 * d, ink, a)
+            buttons += id to floatArrayOf(bx, y - 4 * d, bx + bw, y + 38 * d)
+        }
+    }
+
+    /** The dots that say which page is showing, and change it when tapped. */
+    private fun pageDots(c: Canvas, x: Float, y: Float, wide: Float, at: Int, pages: Int, a: Float, ink: Int) {
+        val style = v.s("expand_dots_style")
+        val w = if (style == "pills") 26 * d else if (style == "numbers") 22 * d else 9 * d
+        val gap = 7 * d
+        val total = pages * w + (pages - 1) * gap
+        val left = x + (wide - total) / 2
+        for (p in 0 until pages) {
+            val dx = left + p * (w + gap)
+            val on = p == at
+            val k = if (on) accentInk() else ink.withAlpha(.5f * a)
+            if (style == "numbers") {
+                flat(k.withAlpha(if (on) .25f * a else .1f * a))
+                c.drawRoundRect(dx, y - 11 * d, dx + w, y + 11 * d, 11 * d, 11 * d, fill)
+                type(11 * d)
+                words(c, "${p + 1}", dx, y + 4 * d, w, 11 * d, k, a)
+            } else {
+                flat(k.withAlpha(if (on) 1f else .55f * a))
+                c.drawRoundRect(dx, y - w / 2, dx + w, y + w / 2, w / 2, w / 2, fill)
+            }
+            buttons += "page${p + 1}" to floatArrayOf(dx - 2 * d, y - 12 * d, dx + w + 2 * d, y + 12 * d)
+        }
+    }
+
+    /** The old card's own readings, kept as the Everything page. */
+    private fun summary(c: Canvas, x: Float, y: Float, wide: Float, page: Int, a: Float, ink: Int) {
+        val accent = accentInk()
+        var sy = y
         if (v.b("card_bar")) {
             flat(ink.withAlpha(.16f * a))
-            c.drawRoundRect(x, y, x + wide, y + 8 * d, 4 * d, 4 * d, fill)
+            c.drawRoundRect(x, sy, x + wide, sy + 8 * d, 4 * d, 4 * d, fill)
             flat(accent.withAlpha(a))
-            c.drawRoundRect(x, y, x + max(wide * data.level / 100 * a, 8 * d), y + 8 * d, 4 * d, 4 * d, fill)
-            y += 22 * d
+            c.drawRoundRect(x, sy, x + max(wide * data.level / 100 * a, 8 * d), sy + 8 * d, 4 * d, 4 * d, fill)
+            sy += 22 * d
         }
         val cells = Island.cells(data, v)
         val col = wide / columns()
         cells.forEachIndexed { i, (name, value) ->
             val cx = x + i % columns() * col
-            val cy = y + i / columns() * 44 * d
+            val cy = sy + i / columns() * 40 * d
             words(c, name, cx, cy + 11 * d, col - 6 * d, 11 * d, ink, a * .66f)
-            words(c, value, cx, cy + 29 * d, col - 6 * d, 15 * d, ink, a)
+            words(c, value, cx, cy + 28 * d, col - 6 * d, 14 * d, ink, a)
         }
-        y += (cells.size + columns() - 1) / columns() * 44 * d
+        sy += (cells.size + columns() - 1) / columns() * 40 * d
+        for (i in Island.graphsOn(v, page)) if (v.b("graph_on_card")) {
+            chart(c, x, sy, wide, v.f("graph_h") * d, i, a, ink)
+            sy += v.f("graph_h") * d
+        }
         if (v.b("card_graph")) {
-            graph(c, x, y, wide, 48 * d, accent, ink, a)
-            y += 62 * d
+            graph(c, x, sy, wide, 44 * d, accent, ink, a)
+            sy += 56 * d
         }
-        if (v.b("card_buttons")) {
-            val bw = (wide - 2 * 8 * d) / 3
-            listOf("hide" to "Hide", "full" to "Animation", "app" to "App").forEachIndexed { i, (id, name) ->
-                val bx = x + i * (bw + 8 * d)
-                flat(ink.withAlpha(.14f * a))
-                c.drawRoundRect(bx, y, bx + bw, y + 34 * d, 17 * d, 17 * d, fill)
-                type(13 * d)
-                words(c, name, bx + (bw - min(text.measureText(name), bw - 10 * d)) / 2, y + 21.5f * d, bw - 10 * d, 13 * d, ink, a)
-                buttons += id to floatArrayOf(bx, y - 4 * d, bx + bw, y + 38 * d)
+    }
+
+    /** One of the graphs in the panel. */
+    private fun chart(c: Canvas, x: Float, y: Float, w: Float, h: Float, i: Int, a: Float, ink: Int) {
+        val source = Island.graphSource(v, i)
+        val all = Island.series(source, data)
+        if (all.isEmpty()) return
+        val want = v.f("graph_points").toInt().coerceAtLeast(2)
+        val pts = if (all.size >= want) all.takeLast(want) else all
+        val k = graphInk(i)
+        val style = v.s("graph_style")
+        var top = y
+        if (v.b("graph_label")) {
+            type(12 * d * v.f("graph_label_size"))
+            val name = Island.sourceName(source)
+            words(c, name, x, y + 11 * d, w - 80 * d, 12 * d, ink, a * .8f)
+            if (v.b("graph_live")) {
+                type(16 * d * v.f("graph_live_size"))
+                val up = if (v.b("int_count")) easeOut(((t - .2f) / .9f).coerceIn(0f, 1f)) else 1f
+                words(c, Island.reading(source, data, v, up), x + w - 78 * d, y + 15 * d, 78 * d, 16 * d, k, a)
+            }
+            top = y + (if (v.b("graph_live")) 24 else 17) * d
+        }
+        val gh = (h - (top - y)).coerceAtLeast(6 * d)
+        if (style != "spark" && style != "ring" && style != "gauge") {
+            flat(ink.withAlpha(.06f * a))
+            c.drawRoundRect(x - 3 * d, top - 3 * d, x + w + 3 * d, top + gh + 3 * d, 8 * d, 8 * d, fill)
+        }
+        val n = pts.size
+        val maxV = pts.max()
+        val minV = pts.min()
+        val span = (maxV - minV).coerceAtLeast(.0001f)
+        val lo = minV - span * v.f("graph_min")
+        val hi = maxV + span * v.f("graph_max")
+        fun gx(j: Int) = x + w * j / (n - 1).coerceAtLeast(1)
+        fun gy(vv: Float) = top + gh - gh * ((vv - lo) / (hi - lo)).coerceAtLeast(0f).coerceAtMost(1f)
+        if (v.b("graph_grid") && style != "spark") {
+            stroke(gridInk().withAlpha(.35f * a), 1f)
+            for (g in 1..3) { val at = top + gh * g / 4; c.drawLine(x, at, x + w, at, line) }
+        }
+        if (v.b("graph_axis") && style != "spark") {
+            stroke(axisInk().withAlpha(.6f * a), 1.2f * d)
+            c.drawLine(x, top + gh, x + w, top + gh, line)
+        }
+        val fillUnder = v.b("graph_fill") && v.s("graph_fill_style") != "none"
+        when (style) {
+            "bars" -> {
+                val bw = (w / n * .62f).coerceAtLeast(1.5f * d)
+                for (j in pts.indices) {
+                    val cx = gx(j)
+                    flat(k.withAlpha(a * (.45f + .55f * (pts[j] - lo) / (hi - lo).coerceAtLeast(.001f))))
+                    c.drawRoundRect(cx - bw / 2, gy(pts[j]), cx + bw / 2, top + gh, bw / 2, bw / 2, fill)
+                }
+            }
+            "dots" -> {
+                val kind = v.s("graph_dots_style")
+                for (j in pts.indices) {
+                    val cx = gx(j)
+                    val cy = gy(pts[j])
+                    when (kind) {
+                        "ring" -> { stroke(k.withAlpha(a), 1.6f * d); c.drawCircle(cx, cy, 3.4f * d, line) }
+                        "square" -> { flat(k.withAlpha(a)); c.drawRect(cx - 3 * d, cy - 3 * d, cx + 3 * d, cy + 3 * d, fill) }
+                        else -> { flat(k.withAlpha(a)); c.drawCircle(cx, cy, 3.6f * d, fill) }
+                    }
+                }
+            }
+            "steps" -> {
+                path.rewind()
+                path.moveTo(gx(0), gy(pts[0]))
+                for (j in 1 until n) { path.lineTo(gx(j), gy(pts[j - 1])); path.lineTo(gx(j), gy(pts[j])) }
+                stroke(k.withAlpha(a), 2 * d)
+                c.drawPath(path, line)
+            }
+            "ring", "gauge" -> {
+                val frac = if (source == "level") (data.level / 100f) else {
+                    val top2 = when (source) { "power" -> 30f; "amps" -> 6f; "volts" -> 5f; "temp" -> 50f; else -> 100f }
+                    (Island.live(source, data) / top2).coerceIn(0f, 1f)
+                }
+                val cx = x + w / 2
+                val cy = top + gh / 2
+                val r = min(w, gh) / 2 - 4 * d
+                stroke(ink.withAlpha(.14f * a), 5 * d)
+                c.drawCircle(cx, cy, r, line)
+                stroke(k.withAlpha(a), 5 * d)
+                c.drawArc(cx - r, cy - r, cx + r, cy + r, -90f, 360f * frac, false, line)
+                type(15 * d * v.f("graph_live_size"))
+                val up = if (v.b("int_count")) easeOut(((t - .2f) / .9f).coerceIn(0f, 1f)) else 1f
+                words(c, Island.reading(source, data, v, up), cx - r, cy + 6 * d, r * 2, 15 * d, k, a)
+            }
+            "spark" -> {
+                path.rewind()
+                path.moveTo(gx(0), gy(pts[0]))
+                for (j in 1 until n) path.lineTo(gx(j), gy(pts[j]))
+                stroke(k.withAlpha(a), 2 * d)
+                c.drawPath(path, line)
+                flat(k.withAlpha(a))
+                c.drawCircle(gx(n - 1), gy(pts[n - 1]), 3.4f * d, fill)
+            }
+            "wave" -> {
+                path.rewind()
+                path.moveTo(x, top + gh)
+                for (j in pts.indices) path.lineTo(gx(j), gy(pts[j]) + sin(j * 1.1f + t * 3) * gh * .06f)
+                path.lineTo(x + w, top + gh)
+                path.close()
+                gradient(LinearGradient(0f, top, 0f, top + gh, k.withAlpha(.55f * a), k.withAlpha(0f), Shader.TileMode.CLAMP))
+                c.drawPath(path, fill)
+                path.rewind()
+                path.moveTo(gx(0), gy(pts[0]))
+                for (j in 1 until n) path.lineTo(gx(j), gy(pts[j]) + sin(j * 1.1f + t * 3) * gh * .06f)
+                stroke(k.withAlpha(a), 2 * d)
+                c.drawPath(path, line)
+            }
+            "twin" -> {
+                for (other in intArrayOf(i, i + 1)) {
+                    if (other > 4) break
+                    val src = Island.graphSource(v, other)
+                    val list = Island.series(src, data)
+                    if (list.isEmpty()) continue
+                    val p2 = if (list.size >= want) list.takeLast(want) else list
+                    val hi2 = (p2.max() * (1 + v.f("graph_max"))).coerceAtLeast(.0001f)
+                    val kk = graphInk(other)
+                    path.rewind()
+                    path.moveTo(x, top + gh - gh * (p2[0] / hi2).coerceIn(0f, 1f))
+                    for (j in 1 until p2.size) {
+                        val m = (gx(j - 1) + gx(j)) / 2
+                        path.cubicTo(m, top + gh - gh * (p2[j - 1] / hi2).coerceIn(0f, 1f), m, top + gh - gh * (p2[j] / hi2).coerceIn(0f, 1f), gx(j), top + gh - gh * (p2[j] / hi2).coerceIn(0f, 1f))
+                    }
+                    stroke(kk.withAlpha(if (v.b("graph_swap") && other == i + 1) a * .9f else a), 2 * d)
+                    c.drawPath(path, line)
+                }
+            }
+            else -> {
+                path.rewind()
+                path.moveTo(gx(0), gy(pts[0]))
+                for (j in 1 until n) {
+                    if (v.b("graph_smooth")) {
+                        val m = (gx(j - 1) + gx(j)) / 2
+                        path.cubicTo(m, gy(pts[j - 1]), m, gy(pts[j]), gx(j), gy(pts[j]))
+                    } else path.lineTo(gx(j), gy(pts[j]))
+                }
+                if (fillUnder) {
+                    val fillPath = Path(path)
+                    fillPath.lineTo(x + w, top + gh)
+                    fillPath.lineTo(x, top + gh)
+                    fillPath.close()
+                    val how = v.s("graph_fill_style")
+                    if (how == "fade") gradient(LinearGradient(0f, top, 0f, top + gh, k.withAlpha(.5f * a), k.withAlpha(0f), Shader.TileMode.CLAMP))
+                    else flat(k.withAlpha(.3f * a))
+                    c.drawPath(fillPath, fill)
+                }
+                stroke(k.withAlpha(a), 2 * d)
+                c.drawPath(path, line)
+                if (v.b("graph_dots")) {
+                    val kind = v.s("graph_dots_style")
+                    for (j in pts.indices) {
+                        val cx = gx(j)
+                        val cy = gy(pts[j])
+                        when (kind) {
+                            "ring" -> { stroke(k.withAlpha(a), 1.6f * d); c.drawCircle(cx, cy, 3.2f * d, line) }
+                            "square" -> { flat(k.withAlpha(a)); c.drawRect(cx - 2.8f * d, cy - 2.8f * d, cx + 2.8f * d, cy + 2.8f * d, fill) }
+                            else -> { flat(k.withAlpha(a)); c.drawCircle(cx, cy, 3.2f * d, fill) }
+                        }
+                    }
+                }
             }
         }
-        text.clearShadowLayer()
-        c.restore()
+        if (v.b("graph_peak") && style != "ring" && style != "gauge") {
+            val at = pts.indices.maxByOrNull { pts[it] } ?: 0
+            if (v.s("graph_peak_style") == "dot") { flat(WHITE); c.drawCircle(gx(at), gy(pts[at]), 3 * d, fill) }
+            else if (v.s("graph_peak_style") == "line") { stroke(ink.withAlpha(.4f * a), 1 * d); c.drawLine(x, gy(pts[at]), x + w, gy(pts[at]), line) }
+        }
+        if (v.b("graph_average") && style != "ring" && style != "gauge") {
+            val avg = pts.average().toFloat()
+            stroke(ink.withAlpha(.5f * a), 1 * d)
+            c.drawLine(x, gy(avg), x + w, gy(avg), line)
+        }
+        if (v.b("graph_unit")) {
+            type(10 * d)
+            val u = when (source) { "power" -> "W"; "amps" -> "A"; "volts" -> "V"; "temp" -> "°C"; "level" -> "%"; else -> "" }
+            words(c, u, x + w - 24 * d, top + gh - 4 * d, 24 * d, 10 * d, ink, a * .7f)
+        }
+    }
+
+    private fun actionName(id: String): String = when (id) {
+        "page1" -> "Page 1"; "page2" -> "Page 2"; "page3" -> "Page 3"; "page4" -> "Page 4"
+        "next" -> "Next"; "hide" -> "Hide"; "close" -> "Close"; "full" -> "Animation"
+        "app" -> "HyperEffects"; "refresh" -> "Again"; "sound" -> "Sound"; "preview" -> "Preview"; else -> ""
+    }
+
+    private fun panelInk(): Int = when (v.s("int_text_colour")) {
+        "white" -> WHITE
+        "black" -> BLACK
+        "own" -> hsv(v.f("int_text_hue"), .7f, 1f)
+        else -> if (Island.panelDark(v)) WHITE else BLACK
+    }
+
+    private fun headerInk(): Int = when (v.s("expand_header_colour")) {
+        "theme" -> pal.v1
+        "theme2" -> pal.v2
+        "own" -> hsv(v.f("int_accent_hue"), .8f, 1f)
+        "level" -> hsv(levelHue(), .8f, 1f)
+        "rainbow" -> hsv((t * 60) % 360, .75f, 1f)
+        "white" -> WHITE
+        "black" -> BLACK
+        else -> pal.onSurface
+    }
+
+    private fun accentInk(): Int = if (v.b("expand_mirror")) colour("fill") else when (v.s("int_accent")) {
+        "theme" -> pal.v1
+        "theme2" -> pal.v2
+        "own" -> hsv(v.f("int_accent_hue"), .8f, 1f)
+        "level" -> hsv(levelHue(), .8f, 1f)
+        "rainbow" -> hsv((t * 60) % 360, .75f, 1f)
+        "white" -> WHITE
+        "black" -> BLACK
+        else -> pal.onSurface
+    }
+
+    private fun graphInk(i: Int): Int = when (v.s("graph_colour_$i")) {
+        "theme" -> pal.v1
+        "theme2" -> pal.v2
+        "own" -> hsv(Island.graphHue(v, i), .8f, 1f)
+        "level" -> hsv(levelHue(), .8f, 1f)
+        "rainbow" -> hsv((t * 60 + i * 70) % 360, .75f, 1f)
+        "white" -> WHITE
+        "black" -> BLACK
+        else -> pal.onSurface
+    }
+
+    private fun gridInk(): Int = when (v.s("graph_grid_colour")) {
+        "theme" -> pal.v1
+        "theme2" -> pal.v2
+        "own" -> hsv(v.f("graph_hue_1"), .7f, 1f)
+        "level" -> hsv(levelHue(), .8f, 1f)
+        "rainbow" -> hsv((t * 60) % 360, .75f, 1f)
+        "white" -> WHITE
+        "black" -> BLACK
+        else -> pal.onSurface
+    }
+
+    private fun axisInk(): Int = when (v.s("graph_axis_colour")) {
+        "theme" -> pal.v1
+        "theme2" -> pal.v2
+        "own" -> hsv(v.f("graph_hue_1"), .7f, 1f)
+        "level" -> hsv(levelHue(), .8f, 1f)
+        "rainbow" -> hsv((t * 60) % 360, .75f, 1f)
+        "white" -> WHITE
+        "black" -> BLACK
+        else -> pal.onSurface
+    }
+
+    private fun panelBorder(): Int = if (v.b("expand_mirror")) colour("line") else when (v.s("expand_border_colour")) {
+        "theme" -> pal.v1
+        "theme2" -> pal.v2
+        "own" -> hsv(v.f("int_accent_hue"), .8f, 1f)
+        "level" -> hsv(levelHue(), .8f, 1f)
+        "rainbow" -> hsv((t * 60) % 360, .75f, 1f)
+        "white" -> WHITE
+        "black" -> BLACK
+        else -> pal.onSurface
     }
 
     private fun graph(c: Canvas, x: Float, y: Float, w: Float, h: Float, k: Int, ink: Int, a: Float) {

@@ -253,6 +253,31 @@ class LogicTest {
         assertEquals(24, Island.looks.map { it.v.map }.toSet().size)
     }
 
+    @Test fun `the island opens into a panel, and a hundred more things were added for it`() {
+        val groups = Island.controls.all.groupBy { it.group }
+        val panel = listOf("Expand", "Graphs", "Inside", "Pages").sumOf { groups[it]?.size ?: 0 }
+        assertTrue("$panel settings for the panel", panel >= 100)
+        assertEquals(Island.controls.all.size, Island.controls.byKey.size)
+        for (c in Island.controls.all) {
+            Island.useful(c, Island.controls.empty())
+            assertEquals(c.key, c.default, c.clean(c.default))
+        }
+        val d = IslandData(power = List(9) { 10f + it }, amps = List(9) { 2f + it }, volts = List(9) { 4f }, temps = List(9) { 30f }, levels = List(9) { 50f + it })
+        for (s in Island.sources) assertTrue(s, Island.sourceName(s).isNotBlank())
+        for (s in listOf("power", "amps", "volts", "temp", "level")) {
+            assertTrue(s, Island.series(s, d).isNotEmpty())
+            assertTrue(s, Island.live(s, d) != 0f)
+            assertTrue(s, Island.reading(s, d, Island.controls.empty()).isNotBlank())
+        }
+        val v = Island.controls.empty().with("graph_show_2", true).with("graph_2", "amps").with("int_rows", 2f).with("expand_pages", 3f)
+        assertEquals(listOf(1, 2), Island.graphsOn(v, 0))
+        assertEquals(2, Island.rowsOn(v, 0).size)
+        assertEquals("summary", Island.pageKind(v, 1))
+        assertEquals("clock", Island.pageKind(v, 2))
+        assertEquals("graphs", Island.pageKind(v, 3))
+        assertTrue(Island.graphCount(Island.controls.empty()) >= 1)
+    }
+
     @Test fun `the island moves from -500 to 500 on both axes and stays on the screen`() {
         for (key in listOf(Island.X, Island.Y)) {
             val c = Island.controls.byKey.getValue(key)

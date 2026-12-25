@@ -15,6 +15,8 @@ class Control(
 /** Values that differ from the default. Never changed in place, so undo is just keeping the old one. */
 class Values(val of: Controls, val map: Map<String, Any> = emptyMap()) {
     operator fun get(key: String): Any = map[key] ?: of.byKey.getValue(key).default
+    /** Whether this value was set, rather than just standing at its default. */
+    fun has(key: String) = key in map
     fun f(key: String) = this[key] as Float
     fun b(key: String) = this[key] as Boolean
     fun s(key: String) = this[key] as String

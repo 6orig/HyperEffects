@@ -336,7 +336,7 @@ tap("Island", scroll=2)
 sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
 page("ISLAND")
 shot("10-island-page")
-check("the island page opens", find("Use the island") and find("147 settings", exact=False), [n.get("text") for n in nodes() if n.get("text")][:12])
+check("the island page opens", find("Use the island") and find("settings", exact=False), [n.get("text") for n in nodes() if n.get("text")][:12])
 
 
 def island():
@@ -391,7 +391,14 @@ if at:
     time.sleep(1.4)
     shot("10-island-card")
     big = island()
-    check("a tap opens the card", big and big[3] - big[1] > at[3] - at[1] + 60, f"{at} to {big}")
+    check("a tap opens the panel", big and big[3] - big[1] > at[3] - at[1] + 60, f"{at} to {big}")
+    if big:
+        x, y = (big[0] + big[2]) // 2, (big[1] + big[3]) // 2
+        sh(f"input tap {x} {y}")
+        time.sleep(1.4)
+        shot("10-island-panel-closed")
+        small = island()
+        check("a second tap closes the panel", small and small[3] - small[1] < big[3] - big[1] - 40, f"{big} to {small}")
 sh("cmd battery unplug")
 check("unplugging closes the island", wait_island(False, 15), island())
 plug()
