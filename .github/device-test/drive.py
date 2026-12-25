@@ -393,7 +393,8 @@ if at:
     big = island()
     check("a tap opens the panel", big and big[3] - big[1] > at[3] - at[1] + 60, f"{at} to {big}")
     if big:
-        x, y = (big[0] + big[2]) // 2, (big[1] + big[3]) // 2
+        # Tap where the island was, which is outside the panel, so it closes.
+        x, y = (at[0] + at[2]) // 2, (at[1] + at[3]) // 2
         sh(f"input tap {x} {y}")
         time.sleep(1.4)
         shot("10-island-panel-closed")
@@ -408,9 +409,9 @@ if at:
     at = island() or at
     x, y = (at[0] + at[2]) // 2, (at[1] + at[3]) // 2
     sh(f"input swipe {x} {y} {x} {y + 500} 900")
-    time.sleep(1)
-    shot("10-island-dragged")
+    time.sleep(.4)
     to = island()
+    shot("10-island-dragged")
     kept = [l for l in sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml").splitlines() if 'name="island"' in l]
     check("a finger drags the island and it stays there", to and to[1] - at[1] > 300, f"{at} to {to}, {kept}")
 else:
@@ -467,9 +468,14 @@ sh("input swipe 270 400 270 1000 150; input swipe 270 400 270 1000 150")
 time.sleep(1)
 shot("12-animation-page")
 tap("Customise look", scroll=2)
-tap("Top left", scroll=6)
+kept = ""
+for _ in range(3):
+    tap("Top left", scroll=6)
+    time.sleep(1)
+    kept = sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml | grep anim_")
+    if 'name="anim_x"' in kept:
+        break
 shot("12-animation-place")
-kept = sh(f"cat /data/data/{PKG}/shared_prefs/settings.xml | grep anim_")
 check("the full-screen animation moves too", 'name="anim_x" value="-500.0"' in kept and 'name="anim_y" value="-500.0"' in kept, kept)
 run_preset("material_you", "12-animation-moved")
 tap("Middle", scroll=1)

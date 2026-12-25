@@ -168,7 +168,7 @@ object Island {
         b("card_first", "Open as the card", "Card", false, "Starts big instead of small"),
         f("card_close", "Closes again after", "Card", 8f, 2f, 60f, "s"),
 
-        f("stay", "Stays for", "When", 6f, 1f, 60f, "s"),
+        f("stay", "Stays for", "When", 15f, 1f, 60f, "s"),
         b("keep", "Stay until unplugged", "When"),
         b("shrink", "Then shrink to a bead", "When", false, "Instead of closing, it becomes a small round drop"),
         p("bead_show", "The bead shows", "When", o("icon,percent=Battery level,ring=Icon with a level ring")),

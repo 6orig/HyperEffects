@@ -171,7 +171,9 @@ class IslandPainter {
     }
 
     private fun pageH(data: IslandData, page: Int): Float {
-        var h = (if (v.b("expand_header")) 56 else 14) * d + 14 * d
+        // The island itself stays at the top of the panel unless it is told to hide.
+        val island = if (v.b("expand_island_away")) 0f else restH + 10 * d
+        var h = island + (if (v.b("expand_header")) 56 else 14) * d + 14 * d
         when (Island.pageKind(v, page)) {
             "clock" -> h += (if (v.b("int_clock")) 92 else 26) * d + if (v.b("int_clock_date")) 20 * d else 0f
             "summary" -> {
@@ -955,8 +957,9 @@ class IslandPainter {
         val py = if (effect == "flip") 1 - move * .25f else 1f
         c.save()
         c.clipPath(body)
-        var y = top + (if (v.b("expand_header")) 56 else 14) * d
-        if (v.b("expand_header")) y = header(c, x, top + 16 * d, wide, a, ink)
+        val island = if (v.b("expand_island_away")) 0f else restH + 10 * d
+        var y = top + island + (if (v.b("expand_header")) 56 else 14) * d
+        if (v.b("expand_header")) y = header(c, x, top + island + 12 * d, wide, a, ink)
         c.save()
         c.translate(px, 0f)
         c.scale(1f, max(py, .02f), 0f, y)
