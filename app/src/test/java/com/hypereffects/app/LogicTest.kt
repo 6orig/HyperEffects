@@ -15,6 +15,7 @@ import com.hypereffects.app.core.Situation
 import com.hypereffects.app.core.Synth
 import com.hypereffects.app.core.Visual
 import com.hypereffects.app.render.Island
+import com.hypereffects.app.render.IslandData
 import com.hypereffects.app.render.Presets
 import com.hypereffects.app.render.Studio
 import com.hypereffects.app.render.StudioGallery
