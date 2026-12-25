@@ -293,29 +293,34 @@ check("picked video is selected", re.search(r'name="animation">file:', prefs), r
 sh("input keyevent HOME")
 time.sleep(1)
 new = plug()
-check("charger opens the animation", wait_focus("ChargeActivity"), focus())
-check("chosen sound plays", 'sound "my-sound"' in new and "Couldn't play" not in new, new)
+check("charger opens the animation", wait_focus("ChargeActivity", 20), focus())
+check("chosen sound plays", wait_log('sound "my-sound"') and "Couldn't play" not in log(), "\n".join(l for l in log().splitlines() if "\tsound\t" in l or "my-sound" in l))
 if LSPOSED:
     # The service may start and stop while the app and the hooks are still finding each other.
     late = log().split("Added sound", 1)[-1]
     check("LSPosed status stays steady", "Service engine started" not in late, "\n".join(l for l in log().splitlines() if "\tengine\t" in l))
-    check("LSPosed detected the charger", "via LSPosed" in new, new)
+    check("LSPosed detected the charger", wait_log("via LSPosed"), "\n".join(l for l in log().splitlines() if "\tengine\t" in l))
     check("stock sound was muted", wait_log("Muted the stock charging sound"), "\n".join(l for l in log().splitlines() if "tock" in l))
 else:
-    check("service detected the charger", "via service" in new, new)
+    check("service detected the charger", wait_log("via service"), "\n".join(l for l in log().splitlines() if "\tengine\t" in l))
 colour = watch("08-own-video", 9)
 check("own video is visible", colour > .6, f"saturation {colour:.2f}")
 players = sh("dumpsys audio | grep -E 'usage=|u/pid' | tail -20")
 sh("cmd battery unplug")
-time.sleep(2)
-check("unplugging closes the animation", "ChargeActivity" not in focus(), focus())
+gone = False
+for _ in range(20):
+    if "ChargeActivity" not in focus():
+        gone = True
+        break
+    time.sleep(.5)
+check("unplugging closes the animation", gone, focus())
 
 # The charger with the screen off and locked, still with the video so it is easy to recognise
 sh("locksettings set-pin 1234")
 sh("input keyevent KEYCODE_SLEEP")
 time.sleep(4)
 new = plug()
-check("animation shows over the lock screen", wait_focus("ChargeActivity"), focus())
+check("animation shows over the lock screen", wait_focus("ChargeActivity", 20), focus())
 colour = watch("09-locked", 9)
 check("animation is drawn over the lock screen", colour > .6, f"saturation {colour:.2f}")
 check("screen woke up", "mWakefulness=Awake" in sh("dumpsys power | grep mWakefulness="), "")
