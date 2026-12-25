@@ -262,7 +262,7 @@ class LogicTest {
             Island.useful(c, Island.controls.empty())
             assertEquals(c.key, c.default, c.clean(c.default))
         }
-        val d = IslandData(power = List(9) { 10f + it }, amps = List(9) { 2f + it }, volts = List(9) { 4f }, temps = List(9) { 30f }, levels = List(9) { 50f + it })
+        val d = IslandData(powerLog = List(9) { 10f + it }, ampsLog = List(9) { 2f + it }, voltsLog = List(9) { 4f }, tempsLog = List(9) { 30f }, levelsLog = List(9) { 50f + it })
         for (s in Island.sources) assertTrue(s, Island.sourceName(s).isNotBlank())
         for (s in listOf("power", "amps", "volts", "temp", "level")) {
             assertTrue(s, Island.series(s, d).isNotEmpty())

@@ -364,7 +364,7 @@ private class IslandView(context: Context, private var info: BatteryInfo, privat
         postDelayed({ IslandOverlay.gone(this) }, (IslandPainter.leaveTime(seen) * 1000).toLong() + 20)
     }
 
-    private val closeCard = Runnable {
+    private val closeCard: Runnable = Runnable {
         if (heldX != null && seen.b("expand_hold")) postDelayed(closeCard, 400)
         else if (seen.b("int_keep_open")) postDelayed(closeCard, 1000)
         else card(false)

@@ -46,7 +46,7 @@ object IslandStore {
     }
 
     /** What the island says for these readings. [status] replaces the charging speed, for example when the charger is pulled out. */
-    fun data(info: BatteryInfo, status: String? = null, power: List<Float> = emptyList(), amps: List<Float> = emptyList(), volts: List<Float> = emptyList(), temps: List<Float> = emptyList(), levels: List<Float> = emptyList()): IslandData {
+    fun data(info: BatteryInfo, status: String? = null, powerLog: List<Float> = emptyList(), ampsLog: List<Float> = emptyList(), voltsLog: List<Float> = emptyList(), tempsLog: List<Float> = emptyList(), levelsLog: List<Float> = emptyList()): IslandData {
         val now = Date()
         val m = (info.etaMs / 60_000).toInt()
         return IslandData(
@@ -64,15 +64,17 @@ object IslandStore {
                 else -> DateFormat.getTimeInstance(DateFormat.SHORT).format(now)
             },
             date = SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(now),
-            power = power,
-            amps = amps, volts = volts, temps = temps, levels = levels,
+            powerLog = powerLog, ampsLog = ampsLog, voltsLog = voltsLog, tempsLog = tempsLog, levelsLog = levelsLog,
         )
     }
 
     /** Made-up charging readings with the phone's own battery level, for trying the island without a charger. */
-    fun sample(level: Int): IslandData = data(BatteryInfo(level = level, plugged = 1, charging = true, tempC = 31.5f, volts = 4.28f, amps = 4.3f, etaMs = (100 - level).coerceAtLeast(1) * 70_000L), power = List(24) { 16 + 2.4f * kotlin.math.sin(it * .6f) + it * .1f },
-            amps = List(24) { 3.6f + .5f * kotlin.math.sin(it * .4f) },
-            volts = List(24) { 4.1f + .12f * kotlin.math.sin(it * .3f) },
-            temps = List(24) { 30 + 1.6f * kotlin.math.sin(it * .2f) },
-            levels = List(24) { (level - 24 + it).coerceIn(0, 100).toFloat() })
+    fun sample(level: Int): IslandData = data(
+        BatteryInfo(level = level, plugged = 1, charging = true, tempC = 31.5f, volts = 4.28f, amps = 4.3f, etaMs = (100 - level).coerceAtLeast(1) * 70_000L),
+        powerLog = List(24) { 16 + 2.4f * kotlin.math.sin(it * .6f) + it * .1f },
+        ampsLog = List(24) { 3.6f + .5f * kotlin.math.sin(it * .4f) },
+        voltsLog = List(24) { 4.1f + .12f * kotlin.math.sin(it * .3f) },
+        tempsLog = List(24) { 30 + 1.6f * kotlin.math.sin(it * .2f) },
+        levelsLog = List(24) { (level - 24 + it).coerceIn(0, 100).toFloat() },
+    )
 }

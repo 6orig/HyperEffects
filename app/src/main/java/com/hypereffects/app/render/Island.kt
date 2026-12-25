@@ -7,12 +7,12 @@ class IslandData(
     val level: Int = 64, val status: String = "Fast charging", val watts: Float = 18.4f, val amps: Float = 4.3f, val volts: Float = 4.28f, val temp: Float = 31.5f,
     val eta: String = "42 min", val plug: String = "Wall charger", val clock: String = "18:30", val date: String = "Wed 23 Dec",
     /** The last minute or two of charging power, oldest first. */
-    val power: List<Float> = emptyList(),
+    val powerLog: List<Float> = emptyList(),
     /** The same stretch of time for the other readings, so the graphs can show them too. */
-    val amps: List<Float> = emptyList(),
-    val volts: List<Float> = emptyList(),
-    val temps: List<Float> = emptyList(),
-    val levels: List<Float> = emptyList(),
+    val ampsLog: List<Float> = emptyList(),
+    val voltsLog: List<Float> = emptyList(),
+    val tempsLog: List<Float> = emptyList(),
+    val levelsLog: List<Float> = emptyList(),
 )
 
 /** Every setting of the island. The screen, the file format, the tests and the drawing are all built from this list. */
@@ -500,11 +500,11 @@ Tiny|height=28;width=120;icon_size=14;text_size=12;pad=8;gap=6;fit=1;say_left=no
     val sources = listOf("power", "amps", "volts", "temp", "level", "eta", "clock")
 
     fun series(what: String, d: IslandData): List<Float> = when (what) {
-        "power" -> d.power.ifEmpty { listOf(d.watts) }
-        "amps" -> d.amps.ifEmpty { listOf(d.amps) }
-        "volts" -> d.volts.ifEmpty { listOf(d.volts) }
-        "temp" -> d.temps.ifEmpty { listOf(d.temp) }
-        "level" -> d.levels.ifEmpty { listOf(d.level.toFloat()) }
+        "power" -> d.powerLog.ifEmpty { listOf(d.watts) }
+        "amps" -> d.ampsLog.ifEmpty { listOf(d.amps) }
+        "volts" -> d.voltsLog.ifEmpty { listOf(d.volts) }
+        "temp" -> d.tempsLog.ifEmpty { listOf(d.temp) }
+        "level" -> d.levelsLog.ifEmpty { listOf(d.level.toFloat()) }
         else -> emptyList()
     }
 

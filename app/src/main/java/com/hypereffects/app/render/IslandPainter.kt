@@ -1387,7 +1387,7 @@ class IslandPainter {
     }
 
     private fun graph(c: Canvas, x: Float, y: Float, w: Float, h: Float, k: Int, ink: Int, a: Float) {
-        val all = if (data.power.size > 1) data.power else listOf(data.watts, data.watts)
+        val all = if (data.powerLog.size > 1) data.powerLog else listOf(data.watts, data.watts)
         val top = max(all.max() * 1.5f, 1f)
         fun gx(i: Int) = x + w * i / (all.size - 1)
         fun gy(i: Int) = y + h - h * (all[i] / top).coerceIn(0f, 1f)
