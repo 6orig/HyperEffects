@@ -266,6 +266,16 @@ object Prefs {
     var stockSoundBackup by pref("stock_sound_backup", "", exported = false)
     var volumeBackup by pref("volume_backup", "", exported = false)
     var lastEvent by pref("last_event", "", exported = false)
+
+    // System tweaks. Original values live in the tweak_originals file, not here.
+    var tweakGesture by pref("tweak_gesture", false, exported = false)
+    var tweakPill by pref("tweak_pill", false, exported = false)
+    var tweakRefresh by pref("tweak_refresh", false, exported = false)
+    var tweakRefreshHz by pref("tweak_refresh_hz", 0, exported = false)
+    var tweakAppRates by pref("tweak_app_rates", "", exported = false)
+    var tweakLastApp by pref("tweak_last_app", "", exported = false)
+    var tweakAnim by pref("tweak_anim", false, exported = false)
+    var tweakAnimScale by pref("tweak_anim_scale", "1.0", exported = false)
     var lastEventAt by pref("last_event_at", 0L, exported = false)
 
     fun init(context: Context) {

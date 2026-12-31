@@ -142,6 +142,67 @@
             <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
         </service>
 
+        <service
+            android:name=".core.TweaksService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps system tweaks in place: re-applies gesture mode and switches the refresh rate per app" />
+        </service>
+
+        <receiver
+            android:name=".core.DpiRevertReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".core.GestureTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_hyper"
+            android:label="@string/tile_gesture"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
+        <service
+            android:name=".core.PillTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_hyper"
+            android:label="@string/tile_pill"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
+        <service
+            android:name=".core.RefreshTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_hyper"
+            android:label="@string/tile_refresh"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
+        <service
+            android:name=".core.AnimTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_hyper"
+            android:label="@string/tile_anim"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
         <receiver android:name=".core.BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

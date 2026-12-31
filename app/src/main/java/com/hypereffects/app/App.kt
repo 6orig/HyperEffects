@@ -8,6 +8,7 @@ import com.hypereffects.app.core.Prefs
 import com.hypereffects.app.core.Projects
 import com.hypereffects.app.core.Root
 import com.hypereffects.app.core.SoundPlayer
+import com.hypereffects.app.core.Tweaks
 
 class App : Application() {
     override fun attachBaseContext(base: android.content.Context) {
@@ -33,6 +34,7 @@ class App : Application() {
             ready = true
             AppLog.init(app)
             Prefs.init(app)
+            Tweaks.init(app)
             MediaLibrary.init(app)
             Projects.init(app)
             History.init(app)

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
@@ -122,6 +123,7 @@ fun SettingsScreen(open: (Page) -> Unit) {
                 ChoiceRow("Detect the charger with", listOf("auto" to "Automatic", "lsposed" to "LSPosed only", "service" to "Background service"), Prefs.engine, "Automatic uses LSPosed and falls back to the service") { Prefs.engine = it }
                 NavRow("Fix problems", "Checks, tests and logs", Icons.Rounded.Build) { open(Page.FIX) }
                 NavRow("Hook finder", "Block a charging animation HyperEffects doesn't know", Icons.Rounded.TravelExplore) { open(Page.FINDER) }
+                NavRow("System tweaks", "Gestures, refresh rate, animation speed and density, through root", Icons.Rounded.Tune) { open(Page.TWEAKS) }
             }
         }
         item {

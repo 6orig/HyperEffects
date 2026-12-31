@@ -93,7 +93,7 @@ enum class Page(val label: String = "", val icon: ImageVector? = null) {
     SOUND("Sound", Icons.Rounded.MusicNote),
     TEMPDES("TempDes", Icons.Rounded.Thermostat),
     SETTINGS("Settings", Icons.Rounded.Settings),
-    LOOK, FIX, HISTORY, LOG, STOCK, FINDER, EDITOR;
+    LOOK, FIX, HISTORY, LOG, STOCK, FINDER, EDITOR, TWEAKS;
 
     val isTab get() = icon != null
 }
@@ -179,6 +179,7 @@ fun AppRoot(request: MutableState<Page?>, previewRequest: MutableState<Boolean>)
                             Page.STOCK -> StockSoundsScreen(back)
                             Page.FINDER -> HookFinderScreen(back)
                             Page.EDITOR -> EditorScreen(back)
+                            Page.TWEAKS -> TweaksScreen(back)
                         }
                     } }
                 }

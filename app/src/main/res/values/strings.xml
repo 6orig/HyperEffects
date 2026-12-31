@@ -8,6 +8,10 @@
     <string name="shortcut_animation">Choose animation</string>
     <string name="shortcut_island">Edit the island</string>
     <string name="shortcut_fix">Fix problems</string>
+    <string name="tile_gesture">Gesture navigation</string>
+    <string name="tile_pill">Hide gesture pill</string>
+    <string name="tile_refresh">Refresh rate</string>
+    <string name="tile_anim">Animation speed</string>
     <string name="island_access_label">HyperEffects island</string>
     <string name="island_access_about">Draws the island above the status bar. It does not read the screen or what you type.</string>
 </resources>
