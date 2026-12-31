@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Publish the APK as a GitHub release with this tag (empty = don't publish)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -16,6 +21,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -61,6 +68,18 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/HyperEffects.apk"
           sha256sum out/HyperEffects.apk
+
+      # Only a manual run with a tag publishes. The runner can reach GitHub's upload host; the sandbox can't.
+      - name: Publish a GitHub release
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" out/HyperEffects.apk \
+            --target "$GITHUB_SHA" --prerelease --title "HyperEffects $TAG" \
+            --notes "Built from commit $GITHUB_SHA. Install over HyperEffects 5.1.0 (same signing key). Root is needed for System Tweaks."
 
       - uses: actions/upload-artifact@v7
         with:
