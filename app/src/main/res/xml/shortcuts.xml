@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="sound" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_sound">
+        <intent android:action="com.hypereffects.app.open.SOUND" android:targetPackage="com.hypereffects.app" android:targetClass="com.hypereffects.app.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="animation" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_animation">
+        <intent android:action="com.hypereffects.app.open.ANIMATION" android:targetPackage="com.hypereffects.app" android:targetClass="com.hypereffects.app.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="island" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_island">
+        <intent android:action="com.hypereffects.app.open.ISLAND" android:targetPackage="com.hypereffects.app" android:targetClass="com.hypereffects.app.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="preview" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_preview">
+        <intent android:action="com.hypereffects.app.open.PREVIEW" android:targetPackage="com.hypereffects.app" android:targetClass="com.hypereffects.app.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="fix" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_fix">
+        <intent android:action="com.hypereffects.app.open.FIX" android:targetPackage="com.hypereffects.app" android:targetClass="com.hypereffects.app.MainActivity" />
+    </shortcut>
+</shortcuts>
