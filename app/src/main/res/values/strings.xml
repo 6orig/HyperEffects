@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HyperEffects</string>
+    <string name="tile_gesture">HE: Gesture nav</string>
+    <string name="tile_pill">HE: Hide pill</string>
+    <string name="tile_refresh">HE: Refresh rate</string>
+    <string name="tile_animation">HE: Animation speed</string>
+</resources>
