@@ -276,6 +276,10 @@ object Prefs {
     var tweakLastApp by pref("tweak_last_app", "", exported = false)
     var tweakAnim by pref("tweak_anim", false, exported = false)
     var tweakAnimScale by pref("tweak_anim_scale", "1.0", exported = false)
+
+    // Finger print ring overlay (manual placement only).
+    var fpOverlayOn by pref("fp_overlay_on", false, exported = false)
+    var fpYPercent by pref("fp_y_percent", 62, exported = false)
     var lastEventAt by pref("last_event_at", 0L, exported = false)
 
     fun init(context: Context) {

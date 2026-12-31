@@ -1,9 +1,17 @@
 package com.hypereffects.app.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
+import com.hypereffects.app.core.FingerprintOverlay
+import com.hypereffects.app.core.Prefs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,11 +58,47 @@ fun FingerprintScreen() {
         }
     }
 
-    PageList("Finger print", "A glowing ring, drawn in the app") {
+    val context = LocalContext.current
+    val canDraw = Settings.canDrawOverlays(context)
+
+    PageList("Finger print", "A glowing ring you place by hand") {
         item(key = "preview") {
             Group("Preview") {
                 Canvas(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp))) {
                     drawRingScene(time)
+                }
+            }
+        }
+        item(key = "overlay") {
+            Group("Over the screen") {
+                if (!canDraw) InfoRow(
+                    "Needs permission",
+                    "Allow HyperEffects to display over other apps first.",
+                    trailing = {
+                        FilledTonalButton({
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}"),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }) { Text("Allow") }
+                    },
+                )
+                else SwitchRow(
+                    "Show the ring",
+                    Prefs.fpOverlayOn,
+                    "Shows only while the phone is unlocked. With a PIN or password, Android doesn't draw over the lock screen.",
+                ) { on -> if (on) FingerprintOverlay.start(context) else FingerprintOverlay.stop(context) }
+                SliderRow(
+                    "Position",
+                    Prefs.fpYPercent.toFloat(),
+                    0f..100f,
+                    { "${it.toInt()}% from the top" },
+                    "Move it up or down. The size stays fixed.",
+                ) { v ->
+                    Prefs.fpYPercent = v.toInt()
+                    FingerprintOverlay.move(context)
                 }
             }
         }

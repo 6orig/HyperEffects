@@ -151,6 +151,15 @@
                 android:value="Keeps system tweaks in place: re-applies gesture mode and switches the refresh rate per app" />
         </service>
 
+        <service
+            android:name=".core.FingerprintOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows the fingerprint ring over the screen while it is turned on" />
+        </service>
+
         <receiver
             android:name=".core.DpiRevertReceiver"
             android:exported="false" />
