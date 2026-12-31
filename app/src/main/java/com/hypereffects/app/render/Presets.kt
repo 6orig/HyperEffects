@@ -46,6 +46,9 @@ object Presets {
         Preset("fireworks", "Fireworks", "Rockets and glittering bursts") { Fireworks() },
         Preset("stream", "Power Stream", "Current flowing up from the charging port") { PowerStream() },
         Preset("minimal", "Minimal", "One line of light and your percentage") { Minimal() },
+        Preset("glow_ring", "Glow Ring", "A glowing white ring with sparks drifting out") { GlowRing() },
+        Preset("glow_pulse", "Glow Pulse", "Rings expanding from a bright core") { GlowPulse() },
+        Preset("glow_streak", "Glow Streak", "A white ring with light sweeping around it") { GlowStreak() },
     )
 
     /** Each preset with its other designs, the original first. */
