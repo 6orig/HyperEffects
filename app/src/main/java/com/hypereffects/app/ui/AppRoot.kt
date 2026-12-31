@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Settings
@@ -89,6 +90,7 @@ import kotlinx.coroutines.launch
 enum class Page(val label: String = "", val icon: ImageVector? = null) {
     HOME("Home", Icons.Rounded.Home),
     ANIMATION("Animation", Icons.Rounded.AutoAwesome),
+    FINGERPRINT("Finger print", Icons.Rounded.Fingerprint),
     ISLAND("Island", Icons.Rounded.SmartButton),
     SOUND("Sound", Icons.Rounded.MusicNote),
     TEMPDES("TempDes", Icons.Rounded.Thermostat),
@@ -169,6 +171,7 @@ fun AppRoot(request: MutableState<Page?>, previewRequest: MutableState<Boolean>)
                             Page.HOME -> HomeScreen(open)
                             Page.ANIMATION -> AnimationScreen(open)
                             Page.ISLAND -> IslandScreen()
+                            Page.FINGERPRINT -> FingerprintScreen()
                             Page.SOUND -> SoundScreen(open)
                             Page.TEMPDES -> TempScreen()
                             Page.SETTINGS -> SettingsScreen(open)
