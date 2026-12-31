@@ -15,6 +15,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -105,6 +106,17 @@ private fun DrawScope.drawRingScene(t: Float) {
             cap = StrokeCap.Round,
         )
     }
+
+    // Chromatic aberration: a blue fringe on the left, a red fringe on the right.
+    val shift = stroke * .9f
+    drawCircle(
+        Color(0xFF3D7BFF).copy(alpha = .6f), radius = r, center = Offset(c.x - shift, c.y),
+        style = Stroke(width = stroke * 1.6f), blendMode = BlendMode.Screen,
+    )
+    drawCircle(
+        Color(0xFFFF3B4E).copy(alpha = .6f), radius = r, center = Offset(c.x + shift, c.y),
+        style = Stroke(width = stroke * 1.6f), blendMode = BlendMode.Screen,
+    )
 
     // The ring itself, with a glow.
     drawCircle(Color.White.copy(alpha = .35f), radius = r, center = c, style = Stroke(width = stroke * 3f))
