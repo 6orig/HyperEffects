@@ -5,7 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Canvas
@@ -30,15 +32,15 @@ object FingerprintOverlay {
     const val ACTION_STOP = "com.hypereffects.app.FINGERPRINT_STOP"
     const val ACTION_MOVE = "com.hypereffects.app.FINGERPRINT_MOVE"
 
+    /** Starts the service. The caller sets Prefs.fpOverlayOn or Prefs.fpLockOn first. */
     fun start(context: Context) {
-        Prefs.fpOverlayOn = true
         ContextCompat.startForegroundService(
             context, Intent(context, FingerprintOverlayService::class.java).setAction(ACTION_START),
         )
     }
 
+    /** Tells the service to recheck what is on. The caller clears its pref first. */
     fun stop(context: Context) {
-        Prefs.fpOverlayOn = false
         context.startService(Intent(context, FingerprintOverlayService::class.java).setAction(ACTION_STOP))
     }
 
@@ -56,20 +58,21 @@ class FingerprintOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             FingerprintOverlay.ACTION_STOP -> {
-                removeView()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                if (!Prefs.fpOverlayOn) removeView()
+                if (!Prefs.fpOverlayOn && !Prefs.fpLockOn) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
             FingerprintOverlay.ACTION_MOVE -> place()
             else -> {
                 // Start as a foreground service first, so Android doesn't kill it, then check permission.
                 showNotification()
-                if (!Settings.canDrawOverlays(this)) {
-                    Prefs.fpOverlayOn = false
+                if (Prefs.fpOverlayOn && !Settings.canDrawOverlays(this)) Prefs.fpOverlayOn = false
+                if (Prefs.fpOverlayOn && view == null) addView()
+                if (!Prefs.fpOverlayOn && !Prefs.fpLockOn) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
-                } else if (view == null) {
-                    addView()
                 }
             }
         }
@@ -123,7 +126,23 @@ class FingerprintOverlayService : Service() {
         params = null
     }
 
+    /** When the screen lights up, show the ring over the lock screen if that's turned on. */
+    private val screenOn = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!Prefs.fpLockOn) return
+            runCatching {
+                context.startActivity(Intent(context, FingerprintLockActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON))
+    }
+
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOn) }
         removeView()
         super.onDestroy()
     }
@@ -132,7 +151,7 @@ class FingerprintOverlayService : Service() {
 }
 
 /** The ring: a white ring that grows and shrinks, with a blue fringe on the left and red on the right. */
-private class RingView(context: Context) : View(context) {
+internal class RingView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND

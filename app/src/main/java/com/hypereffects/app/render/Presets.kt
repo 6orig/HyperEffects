@@ -51,7 +51,7 @@ object Presets {
     /** Each preset with its other designs, the original first. */
     val families: List<List<Preset>> by lazy {
         val more = StudioVariants.all.groupBy { it.id.dropLast(2) }
-        (builtIn + StudioGallery.all.map { Preset(it) }).map { p -> listOf(p) + more[p.id].orEmpty().map { Preset(it) } }
+        (builtIn + StudioGallery.all.map { Preset(it) }).map { p -> listOf(p) + more[p.id].orEmpty().map { Preset(it) } } + ExtraPresets.families
     }
     val all by lazy { families.flatten() }
     private val familyOf by lazy { families.flatMap { f -> f.map { it.ref to f } }.toMap() }
@@ -70,6 +70,7 @@ object Presets {
         Topic("cute", "Cute", "hearts bubbletea ghosts catn paper houseq clover butter petals umbre tulips sakura fireworks2 crown rainbow jellyfish clouds"),
         Topic("party", "Party", "fireworks fireworks2 sound_ring equal vinyl crown diamondr rainbow stepsup neon_waves hearts"),
         Topic("calm", "Calm", "wings minimal material_you ripple tide bubbles fireflies infin glassy liquid lissa hour rose waveform dots mount clouds lotus snow"),
+        Topic("new", "New", ExtraPresets.ids),
         Topic("fills", "Fills up", "liquid_glass tide hour batteryb badge liquid_metal stepsup"),
     )
     fun inTopic(p: Preset, original: Preset, topic: Topic) =

@@ -88,8 +88,19 @@ fun FingerprintScreen() {
                 else SwitchRow(
                     "Show the ring",
                     Prefs.fpOverlayOn,
-                    "Shows only while the phone is unlocked. With a PIN or password, Android doesn't draw over the lock screen.",
-                ) { on -> if (on) FingerprintOverlay.start(context) else FingerprintOverlay.stop(context) }
+                    "Shows while the phone is unlocked.",
+                ) { on ->
+                    Prefs.fpOverlayOn = on
+                    if (on) FingerprintOverlay.start(context) else FingerprintOverlay.stop(context)
+                }
+                SwitchRow(
+                    "Show on the lock screen",
+                    Prefs.fpLockOn,
+                    "Plays the ring when the screen lights up, over a PIN or password. Uses the same position.",
+                ) { on ->
+                    Prefs.fpLockOn = on
+                    if (on) FingerprintOverlay.start(context) else FingerprintOverlay.stop(context)
+                }
                 SliderRow(
                     "Position",
                     Prefs.fpYPercent.toFloat(),

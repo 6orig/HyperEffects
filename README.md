@@ -18,8 +18,8 @@ Without LSPosed, a background service detects the charger instead. The phone's o
 
 ## What it does
 
-- **98 animations with three designs each, 294 in all.** Tap 1, 2 or 3 on a card to switch: Liquid Glass, for example, also comes as a glass battery and a glass heart. Filter them by Nature, Space, Neon, Tech, Cute, Party, Calm or Fills up, or let the design change at every charge.
-- **An editor** to make your own. Start from a blank page, a surprise or any of the 294. Up to 24 layers, each with a shape, paint, colours, copies, movement, timing and a link to the battery level. There are over 150 controls, ready-made looks and moves, undo, and a live preview you can drag, pinch and turn. Animations can be shared as text or a file.
+- **108 animations with three designs each, 324 in all.** Tap 1, 2 or 3 on a card to switch: Liquid Glass, for example, also comes as a glass battery and a glass heart. Filter them by Nature, Space, Neon, Tech, Cute, Party, Calm or Fills up, or let the design change at every charge.
+- **An editor** to make your own. Start from a blank page, a surprise or any of the 324. Up to 24 layers, each with a shape, paint, colours, copies, movement, timing and a link to the battery level. There are over 150 controls, ready-made looks and moves, undo, and a live preview you can drag, pinch and turn. Animations can be shared as text or a file.
 - **Smooth:** runs at the screen's highest refresh rate, lowers detail when a phone can't keep up, and carries on without a jump after a hitch.
 - **See-through background:** your screen or wallpaper shows behind the animation, blurred. Android does the blur where the phone supports it, otherwise root does. Without either it's only darkened. Tinted and black backgrounds are also there.
 - **Motion blur** on moving light, on the charging screen's text and on the app's own pages. Each has its own setting.

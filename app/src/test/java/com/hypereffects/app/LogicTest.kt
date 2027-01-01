@@ -205,12 +205,12 @@ class LogicTest {
         assertEquals(0xFF808080.toInt(), 0xFF808080.toInt().vivid(1f))
     }
 
-    @Test fun `all ninety-eight presets have three designs`() {
+    @Test fun `all presets have three designs`() {
         assertEquals(36, Presets.builtIn.size)
-        assertEquals(98, Presets.families.size)
+        assertEquals(108, Presets.families.size)
         Presets.families.forEach { f -> assertEquals(listOf(f[0].id, f[0].id + "_2", f[0].id + "_3"), f.map { it.id }) }
-        assertEquals(294, Presets.all.map { it.id }.toSet().size)
-        assertEquals(294, Presets.all.map { it.name }.toSet().size)
+        assertEquals(324, Presets.all.map { it.id }.toSet().size)
+        assertEquals(324, Presets.all.map { it.name }.toSet().size)
     }
 
     @Test fun `the designs of a preset are drawn with different shapes`() {

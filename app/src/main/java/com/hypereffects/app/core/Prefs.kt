@@ -280,6 +280,7 @@ object Prefs {
     // Finger print ring overlay (manual placement only).
     var fpOverlayOn by pref("fp_overlay_on", false, exported = false)
     var fpYPercent by pref("fp_y_percent", 62, exported = false)
+    var fpLockOn by pref("fp_lock_on", false, exported = false)
     var lastEventAt by pref("last_event_at", 0L, exported = false)
 
     fun init(context: Context) {

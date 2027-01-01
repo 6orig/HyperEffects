@@ -160,6 +160,14 @@
                 android:value="Shows the fingerprint ring over the screen while it is turned on" />
         </service>
 
+        <activity
+            android:name=".core.FingerprintLockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen" />
+
         <receiver
             android:name=".core.DpiRevertReceiver"
             android:exported="false" />
