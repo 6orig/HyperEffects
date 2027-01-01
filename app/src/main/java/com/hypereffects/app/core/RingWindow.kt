@@ -36,6 +36,9 @@ class RingWindow(private val context: Context, private val type: Int, private va
 
     val shown get() = view != null
 
+    /** The style of the press being drawn; automatic colours differ from [style]. */
+    var pressStyle: RingStyle? = null
+
     fun show() {
         view?.let { place(it) }
         if (view != null) {
@@ -56,18 +59,23 @@ class RingWindow(private val context: Context, private val type: Int, private va
 
     private fun restPx(): Float {
         val metrics = context.resources.displayMetrics
-        return minOf(metrics.widthPixels, metrics.heightPixels) * RingMotion.REST_RADIUS * style.size / 100f
+        return minOf(metrics.widthPixels, metrics.heightPixels) * RingMotion.REST_RADIUS * style.percent("size")
     }
 
-    private fun side() = ceil(restPx() * RingMotion.MAX_RADIUS * 2 * 1.95f).toInt()
+    private fun side(): Int {
+        val metrics = context.resources.displayMetrics
+        val reach = restPx() * (1f + (RingMotion.MAX_RADIUS - 1f) * maxOf(style.percent("growth"), 1f))
+        // Room for the farthest sparks, including a burst, without an absurdly large surface.
+        return ceil(reach * 2 * 2.2f).toInt().coerceAtMost(maxOf(metrics.widthPixels, metrics.heightPixels))
+    }
 
     @Suppress("DEPRECATION")
     private fun params(): WindowManager.LayoutParams {
         val side = side()
         val screen = android.graphics.Point().also { manager.defaultDisplay.getRealSize(it) }
-        val at = sensor?.takeIf { style.follow }
-        val cx = at?.first ?: (screen.x * style.x / 100)
-        val cy = at?.second ?: (screen.y * style.y / 100)
+        val at = sensor?.takeIf { style.on("follow") }
+        val cx = at?.first ?: (screen.x * style.number("x") / 100)
+        val cy = at?.second ?: (screen.y * style.number("y") / 100)
         return WindowManager.LayoutParams(
             side, side, type,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -102,14 +110,15 @@ class RingWindow(private val context: Context, private val type: Int, private va
             val now = SystemClock.uptimeMillis()
             if (loop) {
                 val phase = (now - born) % 1800
-                if (phase < 900) motion.down(now, style.speed) else motion.up(now)
+                if (phase < 900) motion.down(now, style.number("speed")) else motion.up(now)
             }
+            val look = pressStyle?.takeIf { motion.pressed || motion.sparkAlpha(now) > 0f } ?: style
             painter.draw(
-                c, width / 2f, height / 2f, restPx(), motion.radius(now), motion.energy(now),
-                motion.sparkAlpha(now), (now - born) / 1000f, style,
+                c, width / 2f, height / 2f, restPx(), motion.radius(now), motion.sparkAlpha(now),
+                motion.releaseProgress(now), (now - born) / 1000f, look, RingContext.label(context, look),
             )
             when {
-                loop || motion.pressed -> postInvalidateOnAnimation()
+                loop || motion.pressed || (keepIdle && style.on("breathe")) -> postInvalidateOnAnimation()
                 motion.finished(now) -> {
                     motion.reset()
                     if (keepIdle) postInvalidateOnAnimation() else post { if (!motion.pressed) hide() }

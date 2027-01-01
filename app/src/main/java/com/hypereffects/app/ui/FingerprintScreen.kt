@@ -34,6 +34,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.hypereffects.app.core.FingerprintOverlay
 import com.hypereffects.app.core.ModuleStatus
 import com.hypereffects.app.core.Prefs
+import com.hypereffects.app.core.RingContext
+import com.hypereffects.app.render.RING_OPTIONS
+import com.hypereffects.app.render.RingStyle
 import com.hypereffects.app.render.RingMotion
 import com.hypereffects.app.render.RingPainter
 
@@ -45,6 +48,7 @@ fun FingerprintScreen() {
     val painter = remember { RingPainter() }
     var now by remember { mutableLongStateOf(0L) }
     var held by remember { mutableStateOf(false) }
+    var pressLook by remember { mutableStateOf<RingStyle?>(null) }
     var round by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { round++ }
     val canDraw = remember(round) { Settings.canDrawOverlays(context) }
@@ -54,7 +58,10 @@ fun FingerprintScreen() {
             withFrameNanos {
                 now = SystemClock.uptimeMillis()
                 if (!held) motion.up(now)
-                if (motion.finished(now)) motion.reset()
+                if (motion.finished(now)) {
+                    motion.reset()
+                    pressLook = null
+                }
             }
         }
     }
@@ -68,7 +75,10 @@ fun FingerprintScreen() {
                     Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)).pointerInput(Unit) {
                         detectTapGestures(onPress = {
                             held = true
-                            motion.down(SystemClock.uptimeMillis(), Prefs.fpSpeed)
+                            val look = RingContext.resolve(context, Prefs.ringStyle())
+                            pressLook = look
+                            motion.down(SystemClock.uptimeMillis(), look.number("speed"))
+                            RingContext.buzz(context, look.number("vibe"))
                             tryAwaitRelease()
                             held = false
                         })
@@ -77,11 +87,12 @@ fun FingerprintScreen() {
                     drawRect(Brush.verticalGradient(listOf(Color(0xFFFF5A4A), Color(0xFFB8506E), Color(0xFF4A1F3D))))
                     drawCircle(Color(0x66FF6A55), size.width * .7f, androidx.compose.ui.geometry.Offset(size.width * 1.05f, -size.height * .25f))
                     val time = now
+                    val look = pressLook ?: Prefs.ringStyle()
                     drawIntoCanvas {
                         painter.draw(
                             it.nativeCanvas, size.width / 2, size.height / 2,
-                            size.width * .11f * Prefs.fpSize / 100f, motion.radius(time), motion.energy(time),
-                            motion.sparkAlpha(time), time % 100_000 / 1000f, Prefs.ringStyle(),
+                            size.width * .11f * look.percent("size"), motion.radius(time), motion.sparkAlpha(time),
+                            motion.releaseProgress(time), time % 100_000 / 1000f, look, RingContext.label(context, look),
                         )
                     }
                 }
@@ -94,29 +105,34 @@ fun FingerprintScreen() {
                     if (ModuleStatus.active) "Works on the lock screen. Restart System UI once after updating."
                     else "Needs LSPosed: enable HyperEffects for System UI, then reboot.",
                 ) { Prefs.fpRing = it }
-                SwitchRow("Follow the sensor", Prefs.fpFollow, "Centres on the sensor when the phone says where it is. Otherwise uses Position.") { Prefs.fpFollow = it; moved() }
-                SwitchRow("Resting ring on lock screen", Prefs.fpIdle, "Keeps the small ring visible while locked") { Prefs.fpIdle = it }
-                SwitchRow("Vibrate on touch", Prefs.fpHaptic) { Prefs.fpHaptic = it }
             }
         }
-        item(key = "look") {
-            Group("Look") {
-                ChoiceRow(
-                    "Colour",
-                    listOf("original" to "Original", "ice" to "Ice", "fire" to "Fire", "neon" to "Neon", "mint" to "Mint"),
-                    Prefs.fpColor,
-                ) { Prefs.fpColor = it; moved() }
-                SliderRow("Size", Prefs.fpSize.toFloat(), 60f..150f, { "${it.toInt()}%" }) { Prefs.fpSize = it.toInt(); moved() }
-                SliderRow("Glow", Prefs.fpGlow.toFloat(), 0f..150f, { "${it.toInt()}%" }) { Prefs.fpGlow = it.toInt(); moved() }
-                SliderRow("Sparks", Prefs.fpSparks.toFloat(), 0f..200f, { "${it.toInt()}%" }) { Prefs.fpSparks = it.toInt(); moved() }
-                SliderRow("Speed", Prefs.fpSpeed.toFloat(), 25f..200f, { "${it.toInt()}%" }) { Prefs.fpSpeed = it.toInt(); moved() }
-                SwitchRow("Dim the middle", Prefs.fpDim, "Darkens inside the ring like the original. Turn off if unlocking gets worse.") { Prefs.fpDim = it; moved() }
+        for ((group, options) in RING_OPTIONS.groupBy { it.group }) {
+            item(key = "g$group") {
+                Group(group) {
+                    val style = Prefs.ringStyle()
+                    fun set(key: String, value: String) {
+                        Prefs.fpOptions = Prefs.ringStyle().with(key, value).encode()
+                        moved()
+                    }
+                    if (group == "Fake finger") InfoRow(
+                        "How it works",
+                        "A button on a swipe-only lock screen. Hold it and the phone opens. It never appears if you have a PIN, pattern or password. Needs LSPosed.",
+                    )
+                    for (o in options) when {
+                        o.isSlider -> SliderRow(o.title, style.number(o.key).toFloat(), o.min.toFloat()..o.max.toFloat(), { "${it.toInt()}${o.unit}" }) { set(o.key, it.toInt().toString()) }
+                        o.choices.isNotEmpty() -> ChoiceRow(o.title, o.choices, style.text(o.key)) { set(o.key, it) }
+                        else -> SwitchRow(o.title, style.on(o.key), o.detail.ifEmpty { null }) { set(o.key, it.toString()) }
+                    }
+                }
             }
         }
-        item(key = "position") {
-            Group("Position") {
-                SliderRow("Left to right", Prefs.fpXPercent.toFloat(), 0f..100f, { "${it.toInt()}%" }) { Prefs.fpXPercent = it.toInt(); moved() }
-                SliderRow("Top to bottom", Prefs.fpYPercent.toFloat(), 0f..100f, { "${it.toInt()}%" }) { Prefs.fpYPercent = it.toInt(); moved() }
+        item(key = "reset") {
+            Group {
+                NavRow("Reset the ring", "Puts every ring setting back to the original") {
+                    Prefs.fpOptions = ""
+                    moved()
+                }
             }
         }
         item(key = "overlay") {

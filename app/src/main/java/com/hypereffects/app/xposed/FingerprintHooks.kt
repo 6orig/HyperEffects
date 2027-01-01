@@ -8,9 +8,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.view.HapticFeedbackConstants
 import android.view.View
+import com.hypereffects.app.core.RingContext
 import com.hypereffects.app.core.RingWindow
+import com.hypereffects.app.render.RingMotion
 import com.hypereffects.app.render.RingStyle
 import de.robv.android.xposed.XC_MethodHook
 import java.lang.reflect.Method
@@ -22,7 +23,9 @@ import java.lang.reflect.Method
 internal class FingerprintHooks(private val host: HookHost) {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private var window: RingWindow? = null
-    private var vibrator: View? = null
+    private val fake by lazy {
+        FakeFinger(host, { spot -> press(null, spot) }, { release() })
+    }
 
     /** A touch that never reports "up" must not leave the ring on screen. */
     private val giveUp = Runnable { release() }
@@ -80,7 +83,7 @@ internal class FingerprintHooks(private val host: HookHost) {
             val s = style
             val power = context.getSystemService(PowerManager::class.java)
             val locked = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
-            val idle = host.config.ringOn && s.idle && locked && power.isInteractive
+            val idle = (host.config.ringOn || s.on("fake")) && s.on("idle") && locked && power.isInteractive
             val ring = window
             if (idle) {
                 ring(context).apply {
@@ -94,6 +97,7 @@ internal class FingerprintHooks(private val host: HookHost) {
                 val resting = ring.motion.radius(now) == 1f && ring.motion.sparkAlpha(now) == 0f
                 if (!power.isInteractive || (!ring.motion.pressed && resting)) ring.hide()
             }
+            fake.refresh(context, s)
         }.onFailure { host.log("Fingerprint ring: $it") }
     }
 
@@ -108,20 +112,27 @@ internal class FingerprintHooks(private val host: HookHost) {
         return ring
     }
 
-    private fun press(source: Any?) {
-        if (!host.config.ringOn) return
+    private fun press(source: Any?, fakeSpot: Pair<Int, Int>? = null) {
+        val base = style
+        if (fakeSpot == null && !host.config.ringOn) return
         val context = host.context ?: return
-        val spot = runCatching { sensorCentre(context, source) }.getOrNull()
+        val spot = fakeSpot ?: runCatching { sensorCentre(context, source) }.getOrNull()
         main.post {
             runCatching {
+                if (!RingContext.allowed(context, base)) return@post
                 val ring = ring(context)
                 if (spot != null) ring.sensor = spot
                 if (ring.motion.pressed) return@post
-                ring.motion.down(SystemClock.uptimeMillis(), ring.style.speed)
+                val look = RingContext.resolve(context, base)
+                ring.pressStyle = look
+                ring.motion.down(SystemClock.uptimeMillis(), look.number("speed"))
                 ring.show()
                 main.removeCallbacks(giveUp)
                 main.postDelayed(giveUp, 5_000)
-                if (ring.style.haptic) buzz(context)
+                RingContext.buzz(context, look.number("vibe"))
+                if (look.on("pulse")) main.postDelayed({
+                    if (ring.motion.pressed) RingContext.buzz(context, maxOf(look.number("vibe"), 40), 15)
+                }, (RingMotion.FULL_MS * 100 / look.number("speed")).toLong())
             }.onFailure { host.log("Fingerprint ring: $it") }
         }
     }
@@ -130,17 +141,6 @@ internal class FingerprintHooks(private val host: HookHost) {
         main.post {
             main.removeCallbacks(giveUp)
             window?.motion?.up(SystemClock.uptimeMillis())
-        }
-    }
-
-    private fun buzz(context: Context) {
-        val view = vibrator ?: View(context).also { vibrator = it }
-        @Suppress("DEPRECATION")
-        val ignore = HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
-        // A view outside any window can't vibrate, so ask the window's own.
-        if (!view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, ignore)) {
-            val v = context.getSystemService(android.os.Vibrator::class.java)
-            v?.vibrate(android.os.VibrationEffect.createOneShot(20, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
         }
     }
 

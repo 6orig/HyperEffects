@@ -506,9 +506,18 @@ class LogicTest {
 
     @Test
     fun ringStyleSurvivesTheTripToTheHook() {
-        val s = com.hypereffects.app.render.RingStyle(80, 40, 70, "ice", 150, 90, 60, true, false, true, true)
+        val s = com.hypereffects.app.render.RingStyle().with("color", "ice").with("size", "80").with("fake", "true")
         assertEquals(s, com.hypereffects.app.render.RingStyle.decode(s.encode()))
-        assertEquals(com.hypereffects.app.render.RingStyle(), com.hypereffects.app.render.RingStyle.decode("junk"))
+        assertEquals(com.hypereffects.app.render.RingStyle(), com.hypereffects.app.render.RingStyle.decode("junk;size=9999;color=nope"))
+    }
+
+    @Test
+    fun ringDefaultsFitTheirSettings() {
+        val options = com.hypereffects.app.render.RING_OPTIONS
+        assertEquals(options.size, options.map { it.key }.toSet().size)
+        for (o in options) when {
+            o.isSlider -> assertTrue(o.key, o.default.toInt() in o.min..o.max)
+            o.choices.isNotEmpty() -> assertTrue(o.key, o.choices.any { it.first == o.default })
+        }
     }
 }
-

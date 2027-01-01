@@ -281,19 +281,9 @@ object Prefs {
     // Finger print ring: on the real sensor through LSPosed, or placed by hand over apps.
     var fpRing by pref("fp_ring", false)
     var fpOverlayOn by pref("fp_overlay_on", false, exported = false)
-    var fpSize by pref("fp_size", 100)
-    var fpXPercent by pref("fp_x_percent", 50)
-    var fpYPercent by pref("fp_y_percent", 62)
-    var fpColor by pref("fp_color", "original")
-    var fpSparks by pref("fp_sparks", 100)
-    var fpGlow by pref("fp_glow", 100)
-    var fpSpeed by pref("fp_speed", 100)
-    var fpHaptic by pref("fp_haptic", false)
-    var fpFollow by pref("fp_follow", true)
-    var fpDim by pref("fp_dim", true)
-    var fpIdle by pref("fp_idle", false)
+    var fpOptions by pref("fp_options", "")
 
-    fun ringStyle() = RingStyle(fpSize, fpXPercent, fpYPercent, fpColor, fpSparks, fpGlow, fpSpeed, fpHaptic, fpFollow, fpDim, fpIdle)
+    fun ringStyle() = RingStyle.decode(fpOptions)
     var lastEventAt by pref("last_event_at", 0L, exported = false)
 
     fun init(context: Context) {
