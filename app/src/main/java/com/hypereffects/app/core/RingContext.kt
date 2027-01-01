@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import com.hypereffects.app.render.RingStyle
@@ -41,7 +42,24 @@ object RingContext {
         return out
     }
 
-    fun label(context: Context, style: RingStyle): String? = when (style.text("inside")) {
+    private var labelKind = ""
+    private var labelText: String? = null
+    private var labelAt = 0L
+
+    /** Asked for on every frame, so it is only worked out once a second. */
+    @Synchronized
+    fun label(context: Context, style: RingStyle): String? {
+        val kind = style.text("inside")
+        val now = SystemClock.uptimeMillis()
+        if (kind != labelKind || now - labelAt >= 1_000) {
+            labelKind = kind
+            labelAt = now
+            labelText = write(context, kind)
+        }
+        return labelText
+    }
+
+    private fun write(context: Context, kind: String): String? = when (kind) {
         "clock" -> SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
         "date" -> SimpleDateFormat("d MMM", Locale.getDefault()).format(Date())
         "battery" -> "${battery(context).first}%"

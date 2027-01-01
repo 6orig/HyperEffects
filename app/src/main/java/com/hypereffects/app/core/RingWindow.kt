@@ -124,6 +124,8 @@ class RingWindow(private val context: Context, private val type: Int, private va
                     if (keepIdle) postInvalidateOnAnimation() else post { if (!motion.pressed) hide() }
                 }
                 motion.radius(now) != 1f || motion.sparkAlpha(now) > 0f -> postInvalidateOnAnimation()
+                // A resting clock or battery figure still has to keep up.
+                keepIdle && style.text("inside") != "none" -> postInvalidateDelayed(15_000)
             }
         }
     }
