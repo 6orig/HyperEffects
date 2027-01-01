@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.compose.runtime.mutableStateOf
+import com.hypereffects.app.render.RingStyle
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -277,9 +278,22 @@ object Prefs {
     var tweakAnim by pref("tweak_anim", false, exported = false)
     var tweakAnimScale by pref("tweak_anim_scale", "1.0", exported = false)
 
-    // Finger print ring overlay (manual placement only).
+    // Finger print ring: on the real sensor through LSPosed, or placed by hand over apps.
+    var fpRing by pref("fp_ring", false)
     var fpOverlayOn by pref("fp_overlay_on", false, exported = false)
-    var fpYPercent by pref("fp_y_percent", 62, exported = false)
+    var fpSize by pref("fp_size", 100)
+    var fpXPercent by pref("fp_x_percent", 50)
+    var fpYPercent by pref("fp_y_percent", 62)
+    var fpColor by pref("fp_color", "original")
+    var fpSparks by pref("fp_sparks", 100)
+    var fpGlow by pref("fp_glow", 100)
+    var fpSpeed by pref("fp_speed", 100)
+    var fpHaptic by pref("fp_haptic", false)
+    var fpFollow by pref("fp_follow", true)
+    var fpDim by pref("fp_dim", true)
+    var fpIdle by pref("fp_idle", false)
+
+    fun ringStyle() = RingStyle(fpSize, fpXPercent, fpYPercent, fpColor, fpSparks, fpGlow, fpSpeed, fpHaptic, fpFollow, fpDim, fpIdle)
     var lastEventAt by pref("last_event_at", 0L, exported = false)
 
     fun init(context: Context) {
@@ -339,6 +353,8 @@ object Prefs {
         putBoolean("mute_vibration", enabled && muteStockVibration)
         putBoolean("hide_animation", enabled && animationsEnabled && hideStockAnimation)
         putString("keywords", extraKeywords)
+        putBoolean("fp_ring", fpRing)
+        putString("fp_style", ringStyle().encode())
         putStringArrayList("blocked", ArrayList(if (enabled) blockedHooks.sorted() else emptyList()))
     }
 
@@ -365,6 +381,8 @@ object Prefs {
             .putBoolean("mute_vibration", enabled && muteStockVibration)
             .putBoolean("hide_animation", enabled && animationsEnabled && hideStockAnimation)
             .putString("keywords", extraKeywords)
+            .putBoolean("fp_ring", fpRing)
+            .putString("fp_style", ringStyle().encode())
             .putStringSet("blocked", if (enabled) blockedHooks else emptySet())
             .putString("token", token)
             .commit()

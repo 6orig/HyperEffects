@@ -1,0 +1,121 @@
+package com.hypereffects.app.core
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import com.hypereffects.app.render.RingMotion
+import com.hypereffects.app.render.RingPainter
+import com.hypereffects.app.render.RingStyle
+import kotlin.math.ceil
+
+/**
+ * A see-through, untouchable window holding the ring. Used by the app (ordinary overlay) and by the
+ * SystemUI hook (system window, which also shows over the lock screen). Call on the main thread.
+ */
+class RingWindow(private val context: Context, private val type: Int, private val windowAlpha: Float) {
+    private val manager = context.getSystemService(WindowManager::class.java)
+    private var view: Surface? = null
+
+    var style = RingStyle()
+
+    /** Centre of the real sensor in screen pixels, when the hook knows it. */
+    var sensor: Pair<Int, Int>? = null
+
+    val motion = RingMotion()
+
+    /** Stay on screen at rest instead of leaving after a press. */
+    var keepIdle = false
+
+    /** Press and let go again and again, for placing the ring by hand. */
+    var loop = false
+
+    val shown get() = view != null
+
+    fun show() {
+        view?.let { place(it) }
+        if (view != null) {
+            view?.invalidate()
+            return
+        }
+        val v = Surface(context)
+        manager.addView(v, params())
+        view = v
+    }
+
+    fun hide() {
+        val v = view ?: return
+        view = null
+        motion.reset()
+        runCatching { manager.removeView(v) }
+    }
+
+    private fun restPx(): Float {
+        val metrics = context.resources.displayMetrics
+        return minOf(metrics.widthPixels, metrics.heightPixels) * RingMotion.REST_RADIUS * style.size / 100f
+    }
+
+    private fun side() = ceil(restPx() * RingMotion.MAX_RADIUS * 2 * 1.95f).toInt()
+
+    @Suppress("DEPRECATION")
+    private fun params(): WindowManager.LayoutParams {
+        val side = side()
+        val screen = android.graphics.Point().also { manager.defaultDisplay.getRealSize(it) }
+        val at = sensor?.takeIf { style.follow }
+        val cx = at?.first ?: (screen.x * style.x / 100)
+        val cy = at?.second ?: (screen.y * style.y / 100)
+        return WindowManager.LayoutParams(
+            side, side, type,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            x = cx - side / 2
+            y = cy - side / 2
+            alpha = windowAlpha
+            title = "HyperEffectsRing"
+            // Screen coordinates must mean the whole screen, status bar and cutout included.
+            if (Build.VERSION.SDK_INT >= 30) {
+                fitInsetsTypes = 0
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+        }
+    }
+
+    private fun place(v: View) {
+        runCatching { manager.updateViewLayout(v, params()) }
+    }
+
+    private inner class Surface(context: Context) : View(context) {
+        private val painter = RingPainter()
+        private val born = SystemClock.uptimeMillis()
+
+        override fun onDraw(c: Canvas) {
+            val now = SystemClock.uptimeMillis()
+            if (loop) {
+                val phase = (now - born) % 1800
+                if (phase < 900) motion.down(now, style.speed) else motion.up(now)
+            }
+            painter.draw(
+                c, width / 2f, height / 2f, restPx(), motion.radius(now), motion.energy(now),
+                motion.sparkAlpha(now), (now - born) / 1000f, style,
+            )
+            when {
+                loop || motion.pressed -> postInvalidateOnAnimation()
+                motion.finished(now) -> {
+                    motion.reset()
+                    if (keepIdle) postInvalidateOnAnimation() else post { if (!motion.pressed) hide() }
+                }
+                motion.radius(now) != 1f || motion.sparkAlpha(now) > 0f -> postInvalidateOnAnimation()
+            }
+        }
+    }
+}

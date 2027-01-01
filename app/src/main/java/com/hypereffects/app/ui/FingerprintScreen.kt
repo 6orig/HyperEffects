@@ -2,167 +2,143 @@ package com.hypereffects.app.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
-import androidx.compose.ui.platform.LocalContext
-import com.hypereffects.app.core.FingerprintOverlay
-import com.hypereffects.app.core.Prefs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.floor
-import kotlin.math.sin
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.hypereffects.app.core.FingerprintOverlay
+import com.hypereffects.app.core.ModuleStatus
+import com.hypereffects.app.core.Prefs
+import com.hypereffects.app.render.RingMotion
+import com.hypereffects.app.render.RingPainter
 
-/** Length of one full grow-and-shrink cycle, in seconds at 1x speed. */
-private const val CYCLE_SECONDS = 4f
-
-/**
- * The Finger print tab. The animation is drawn in code, not loaded from a file. It is an
- * approximation of the reference frames (glowing ring, sparks, coral background), not a copy.
- */
+/** The Finger print tab: try the ring, put it on the real sensor, and change how it looks. */
 @Composable
 fun FingerprintScreen() {
-    var speed by remember { mutableFloatStateOf(1f) }
-    var time by remember { mutableFloatStateOf(0f) }
-    val currentSpeed by rememberUpdatedState(speed)
+    val context = LocalContext.current
+    val motion = remember { RingMotion() }
+    val painter = remember { RingPainter() }
+    var now by remember { mutableLongStateOf(0L) }
+    var held by remember { mutableStateOf(false) }
+    var round by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { round++ }
+    val canDraw = remember(round) { Settings.canDrawOverlays(context) }
 
     LaunchedEffect(Unit) {
-        var last = 0L
         while (true) {
-            withFrameNanos { now ->
-                if (last != 0L) time += (now - last) / 1_000_000_000f * currentSpeed
-                last = now
+            withFrameNanos {
+                now = SystemClock.uptimeMillis()
+                if (!held) motion.up(now)
+                if (motion.finished(now)) motion.reset()
             }
         }
     }
 
-    val context = LocalContext.current
-    val canDraw = Settings.canDrawOverlays(context)
+    fun moved() = FingerprintOverlay.move(context)
 
-    PageList("Finger print", "A glowing ring you place by hand") {
+    PageList("Finger print", "A glowing ring for your fingerprint sensor") {
         item(key = "preview") {
-            Group("Preview") {
-                Canvas(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp))) {
-                    drawRingScene(time)
+            Group("Press and hold to try it") {
+                Canvas(
+                    Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)).pointerInput(Unit) {
+                        detectTapGestures(onPress = {
+                            held = true
+                            motion.down(SystemClock.uptimeMillis(), Prefs.fpSpeed)
+                            tryAwaitRelease()
+                            held = false
+                        })
+                    },
+                ) {
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFFFF5A4A), Color(0xFFB8506E), Color(0xFF4A1F3D))))
+                    drawCircle(Color(0x66FF6A55), size.width * .7f, androidx.compose.ui.geometry.Offset(size.width * 1.05f, -size.height * .25f))
+                    val time = now
+                    drawIntoCanvas {
+                        painter.draw(
+                            it.nativeCanvas, size.width / 2, size.height / 2,
+                            size.width * .11f * Prefs.fpSize / 100f, motion.radius(time), motion.energy(time),
+                            motion.sparkAlpha(time), time % 100_000 / 1000f, Prefs.ringStyle(),
+                        )
+                    }
                 }
             }
         }
+        item(key = "sensor") {
+            Group("On your fingerprint sensor") {
+                SwitchRow(
+                    "Play when I touch the sensor", Prefs.fpRing,
+                    if (ModuleStatus.active) "Works on the lock screen. Restart System UI once after updating."
+                    else "Needs LSPosed: enable HyperEffects for System UI, then reboot.",
+                ) { Prefs.fpRing = it }
+                SwitchRow("Follow the sensor", Prefs.fpFollow, "Centres on the sensor when the phone says where it is. Otherwise uses Position.") { Prefs.fpFollow = it; moved() }
+                SwitchRow("Resting ring on lock screen", Prefs.fpIdle, "Keeps the small ring visible while locked") { Prefs.fpIdle = it }
+                SwitchRow("Vibrate on touch", Prefs.fpHaptic) { Prefs.fpHaptic = it }
+            }
+        }
+        item(key = "look") {
+            Group("Look") {
+                ChoiceRow(
+                    "Colour",
+                    listOf("original" to "Original", "ice" to "Ice", "fire" to "Fire", "neon" to "Neon", "mint" to "Mint"),
+                    Prefs.fpColor,
+                ) { Prefs.fpColor = it; moved() }
+                SliderRow("Size", Prefs.fpSize.toFloat(), 60f..150f, { "${it.toInt()}%" }) { Prefs.fpSize = it.toInt(); moved() }
+                SliderRow("Glow", Prefs.fpGlow.toFloat(), 0f..150f, { "${it.toInt()}%" }) { Prefs.fpGlow = it.toInt(); moved() }
+                SliderRow("Sparks", Prefs.fpSparks.toFloat(), 0f..200f, { "${it.toInt()}%" }) { Prefs.fpSparks = it.toInt(); moved() }
+                SliderRow("Speed", Prefs.fpSpeed.toFloat(), 25f..200f, { "${it.toInt()}%" }) { Prefs.fpSpeed = it.toInt(); moved() }
+                SwitchRow("Dim the middle", Prefs.fpDim, "Darkens inside the ring like the original. Turn off if unlocking gets worse.") { Prefs.fpDim = it; moved() }
+            }
+        }
+        item(key = "position") {
+            Group("Position") {
+                SliderRow("Left to right", Prefs.fpXPercent.toFloat(), 0f..100f, { "${it.toInt()}%" }) { Prefs.fpXPercent = it.toInt(); moved() }
+                SliderRow("Top to bottom", Prefs.fpYPercent.toFloat(), 0f..100f, { "${it.toInt()}%" }) { Prefs.fpYPercent = it.toInt(); moved() }
+            }
+        }
         item(key = "overlay") {
-            Group("Over the screen") {
+            Group("Without LSPosed") {
                 if (!canDraw) InfoRow(
                     "Needs permission",
                     "Allow HyperEffects to display over other apps first.",
                     trailing = {
                         FilledTonalButton({
                             context.startActivity(
-                                Intent(
-                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:${context.packageName}"),
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                             )
                         }) { Text("Allow") }
                     },
                 )
                 else SwitchRow(
-                    "Show the ring",
+                    "Show a looping ring over apps",
                     Prefs.fpOverlayOn,
-                    "Shows only while the phone is unlocked. With a PIN or password, Android doesn't draw over the lock screen.",
+                    "For placing it by hand. It can't react to your finger or show on a secure lock screen.",
                 ) { on -> if (on) FingerprintOverlay.start(context) else FingerprintOverlay.stop(context) }
-                SliderRow(
-                    "Position",
-                    Prefs.fpYPercent.toFloat(),
-                    0f..100f,
-                    { "${it.toInt()}% from the top" },
-                    "Move it up or down. The size stays fixed.",
-                ) { v ->
-                    Prefs.fpYPercent = v.toInt()
-                    FingerprintOverlay.move(context)
-                }
-            }
-        }
-        item(key = "speed") {
-            Group("Speed") {
-                SliderRow("Animation speed", speed, 0.25f..2f, { "%.2fx".format(it) }, "Slower or faster") { speed = it }
             }
         }
     }
-}
-
-private fun smooth(x: Float): Float {
-    val c = x.coerceIn(0f, 1f)
-    return c * c * (3 - 2 * c)
-}
-
-private fun fract(x: Float): Float = x - floor(x)
-
-private fun DrawScope.drawRingScene(t: Float) {
-    val w = size.width
-    val h = size.height
-    val c = Offset(w / 2f, h / 2f)
-
-    // Background: coral at the top, plum at the bottom, with a large curved shape top-right.
-    drawRect(Brush.verticalGradient(listOf(Color(0xFFFF5A4A), Color(0xFFB8506E), Color(0xFF4A1F3D))))
-    drawCircle(Color(0xFFFF6A55).copy(alpha = .8f), radius = w * .7f, center = Offset(w * 1.05f, -h * .25f))
-
-    // The ring grows for the first half of the cycle, then shrinks back.
-    val p = fract(t / CYCLE_SECONDS)
-    val grow = if (p < .55f) smooth(p / .55f) else 1f - smooth((p - .55f) / .45f)
-    val r = w * (.16f + .2f * grow)
-    val stroke = w * .018f
-
-    drawCircle(Color.White.copy(alpha = .14f), radius = r * 1.12f, center = c)
-    drawCircle(Color(0x66402030), radius = r * .98f, center = c)
-
-    // Sparks drifting outward.
-    for (i in 0 until 24) {
-        val a = i * (2 * PI.toFloat() / 24f) + t * .2f
-        val d = r * (1.15f + fract(t * .3f + i * .04f) * .6f)
-        val x = c.x + cos(a) * d
-        val y = c.y + sin(a) * d
-        val len = w * .02f
-        drawLine(
-            Color.White.copy(alpha = .8f),
-            Offset(x, y),
-            Offset(x + cos(a) * len, y + sin(a) * len),
-            strokeWidth = stroke * .5f,
-            cap = StrokeCap.Round,
-        )
-    }
-
-    // Chromatic aberration: a blue fringe on the left, a red fringe on the right.
-    val shift = stroke * .9f
-    drawCircle(
-        Color(0xFF3D7BFF).copy(alpha = .6f), radius = r, center = Offset(c.x - shift, c.y),
-        style = Stroke(width = stroke * 1.6f), blendMode = BlendMode.Screen,
-    )
-    drawCircle(
-        Color(0xFFFF3B4E).copy(alpha = .6f), radius = r, center = Offset(c.x + shift, c.y),
-        style = Stroke(width = stroke * 1.6f), blendMode = BlendMode.Screen,
-    )
-
-    // The ring itself, with a glow.
-    drawCircle(Color.White.copy(alpha = .35f), radius = r, center = c, style = Stroke(width = stroke * 3f))
-    drawCircle(Color.White, radius = r, center = c, style = Stroke(width = stroke))
 }

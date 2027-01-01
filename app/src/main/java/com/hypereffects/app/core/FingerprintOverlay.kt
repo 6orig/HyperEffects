@@ -8,21 +8,13 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
-import android.os.SystemClock
 import android.provider.Settings
-import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import com.hypereffects.app.MainActivity
 import com.hypereffects.app.R
-import kotlin.math.floor
 
 /** Turns the fingerprint ring overlay on and off, and moves it up or down. */
 object FingerprintOverlay {
@@ -50,17 +42,19 @@ object FingerprintOverlay {
 
 /** Draws the ring in a window above other apps. It never takes touches, so the screen underneath still works. */
 class FingerprintOverlayService : Service() {
-    private var view: RingView? = null
-    private var params: WindowManager.LayoutParams? = null
+    private var ring: RingWindow? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             FingerprintOverlay.ACTION_STOP -> {
-                removeView()
+                removeRing()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
-            FingerprintOverlay.ACTION_MOVE -> place()
+            FingerprintOverlay.ACTION_MOVE -> ring?.let {
+                it.style = Prefs.ringStyle()
+                it.show()
+            }
             else -> {
                 // Start as a foreground service first, so Android doesn't kill it, then check permission.
                 showNotification()
@@ -68,8 +62,13 @@ class FingerprintOverlayService : Service() {
                     Prefs.fpOverlayOn = false
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
-                } else if (view == null) {
-                    addView()
+                } else if (ring == null) {
+                    // Android 12 and later drop touches that pass through an overlay more opaque than 0.8.
+                    ring = RingWindow(this, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, .8f).also {
+                        it.style = Prefs.ringStyle()
+                        it.loop = true
+                        it.show()
+                    }
                 }
             }
         }
@@ -90,78 +89,15 @@ class FingerprintOverlayService : Service() {
         if (Build.VERSION.SDK_INT >= 34) startForeground(4, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(4, n)
     }
 
-    private fun addView() {
-        val size = (resources.displayMetrics.density * 96).toInt()
-        val lp = WindowManager.LayoutParams(
-            size, size,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
-        val v = RingView(this)
-        getSystemService(WindowManager::class.java).addView(v, lp)
-        params = lp
-        view = v
-        place()
-    }
-
-    /** Puts the ring at the chosen height. Only up and down; the size never changes. */
-    private fun place() {
-        val v = view ?: return
-        val lp = params ?: return
-        val screen = resources.displayMetrics.heightPixels
-        lp.y = (screen * Prefs.fpYPercent / 100f - lp.height / 2f).toInt().coerceAtLeast(0)
-        getSystemService(WindowManager::class.java).updateViewLayout(v, lp)
-    }
-
-    private fun removeView() {
-        val v = view ?: return
-        runCatching { getSystemService(WindowManager::class.java).removeView(v) }
-        view = null
-        params = null
+    private fun removeRing() {
+        ring?.hide()
+        ring = null
     }
 
     override fun onDestroy() {
-        removeView()
+        removeRing()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-}
-
-/** The ring: a white ring that grows and shrinks, with a blue fringe on the left and red on the right. */
-private class RingView(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val started = SystemClock.uptimeMillis()
-
-    override fun onDraw(c: Canvas) {
-        super.onDraw(c)
-        val t = (SystemClock.uptimeMillis() - started) / 1000f
-        val w = width.toFloat()
-        val cx = w / 2f
-        val cy = height / 2f
-        val p = t / 4f - floor(t / 4f)
-        val grow = if (p < .55f) smooth(p / .55f) else 1f - smooth((p - .55f) / .45f)
-        val r = w * (.3f + .08f * grow)
-        val stroke = w * .035f
-        paint.strokeWidth = stroke
-        val shift = stroke * .9f
-        paint.color = Color.argb(150, 61, 123, 255)
-        c.drawCircle(cx - shift, cy, r, paint)
-        paint.color = Color.argb(150, 255, 59, 78)
-        c.drawCircle(cx + shift, cy, r, paint)
-        paint.color = Color.WHITE
-        c.drawCircle(cx, cy, r, paint)
-        postInvalidateOnAnimation()
-    }
-
-    private fun smooth(x: Float): Float {
-        val k = x.coerceIn(0f, 1f)
-        return k * k * (3 - 2 * k)
-    }
 }

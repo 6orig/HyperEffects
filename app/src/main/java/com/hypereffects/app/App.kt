@@ -34,6 +34,8 @@ class App : Application() {
             ready = true
             AppLog.init(app)
             Prefs.init(app)
+            // The ring service doesn't outlive the process, so the switch must not say it does.
+            Prefs.fpOverlayOn = false
             Tweaks.init(app)
             MediaLibrary.init(app)
             Projects.init(app)

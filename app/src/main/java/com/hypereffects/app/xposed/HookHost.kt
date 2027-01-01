@@ -33,6 +33,8 @@ class HookConfig {
     val muteSound get() = flag("mute_sound")
     val muteVibration get() = flag("mute_vibration")
     val hideAnimation get() = flag("hide_animation")
+    val ringOn get() = flag("fp_ring")
+    val ringStyle: String? get() = fromApp?.getString("fp_style") ?: file().getString("fp_style", null)
     val blocked: Set<String>
         get() = fromApp?.let { it.getStringArrayList("blocked").orEmpty().toSet() }
             ?: file().getStringSet("blocked", emptySet()) ?: emptySet()

@@ -55,12 +55,15 @@ object SystemUiHooks {
         }
         installUserBlocks(host, loader)
 
+        val ring = FingerprintHooks(host)
+        runCatching { ring.install(loader) }.onFailure { host.failures += "Fingerprint ring: ${it.javaClass.simpleName}" }
+
         val started = AtomicBoolean()
         XposedBridge.hookAllMethods(Instrumentation::class.java, "callApplicationOnCreate", object : XC_MethodHook() {
             override fun afterHookedMethod(param: MethodHookParam) {
                 if (!started.compareAndSet(false, true)) return
                 try {
-                    connect(host, param.args[0] as Application, loader)
+                    connect(host, param.args[0] as Application, loader, ring)
                 } catch (t: Throwable) {
                     XposedBridge.log(t)
                 }
@@ -89,9 +92,13 @@ object SystemUiHooks {
         }
     }
 
-    private fun connect(host: HookHost, app: Application, loader: ClassLoader) {
+    private fun connect(host: HookHost, app: Application, loader: ClassLoader, ring: FingerprintHooks) {
         host.context = app
-        host.onConfig = { installUserBlocks(host, loader) }
+        host.onConfig = {
+            installUserBlocks(host, loader)
+            ring.refresh(app)
+        }
+        runCatching { ring.listen(app) }
         var lastKey = ""
         host.register(app, { i ->
             when (i.action) {

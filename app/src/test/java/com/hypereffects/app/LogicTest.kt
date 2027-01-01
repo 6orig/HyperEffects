@@ -483,5 +483,32 @@ class LogicTest {
         assertEquals("5:00", clockText(300_000))
         assertEquals("1:00:01", clockText(3_601_000))
     }
+
+    @Test
+    fun ringGrowsWhileHeldAndSettlesAfter() {
+        val m = com.hypereffects.app.render.RingMotion()
+        assertEquals(1f, m.radius(0), .001f)
+        m.down(1000)
+        assertEquals(com.hypereffects.app.render.RingMotion.MAX_RADIUS, m.radius(2000), .001f)
+        m.up(2000)
+        assertTrue(m.finished(2300))
+        assertEquals(1f, m.radius(2300), .001f)
+    }
+
+    @Test
+    fun aQuickTapStillPlaysTheWholeGrowth() {
+        val m = com.hypereffects.app.render.RingMotion()
+        m.down(1000)
+        m.up(1020)
+        assertEquals(com.hypereffects.app.render.RingMotion.MAX_RADIUS, m.radius(1283), .001f)
+        assertTrue(!m.finished(1283))
+    }
+
+    @Test
+    fun ringStyleSurvivesTheTripToTheHook() {
+        val s = com.hypereffects.app.render.RingStyle(80, 40, 70, "ice", 150, 90, 60, true, false, true, true)
+        assertEquals(s, com.hypereffects.app.render.RingStyle.decode(s.encode()))
+        assertEquals(com.hypereffects.app.render.RingStyle(), com.hypereffects.app.render.RingStyle.decode("junk"))
+    }
 }
 
