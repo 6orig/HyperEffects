@@ -186,8 +186,8 @@ object ExtraPresets {
         family("ripple_drops", "Ripple Drops", "Water rings spreading from a drop") { RippleDrops(it) },
         family("prism_ring", "Prism Ring", "A ring of colours shifting between two accents") { PrismRing(it) },
         family("star_burst", "Star Burst", "Rays bursting outward") { StarBurst(it) },
-        family("scanner", "Scanner", "Light bars sweeping down the screen") { ScannerBars(it) },
-        family("heartbeat", "Heartbeat", "A ring that beats like a pulse") { HeartbeatRing(it) },
+        family("scanner_bars", "Scanner Bars", "Light bars sweeping down the screen") { ScannerBars(it) },
+        family("heartbeat_ring", "Heartbeat Ring", "A ring that beats like a pulse") { HeartbeatRing(it) },
         family("lens_flare", "Lens Flare", "Light flares drifting along a line") { LensFlare(it) },
     )
 
