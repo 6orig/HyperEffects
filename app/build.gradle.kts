@@ -12,8 +12,8 @@ android {
         applicationId = "com.hypereffects.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 16
-        versionName = "5.34"
+        versionCode = 17
+        versionName = "5.35"
     }
 
     signingConfigs {

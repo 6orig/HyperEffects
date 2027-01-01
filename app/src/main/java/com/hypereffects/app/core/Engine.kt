@@ -291,6 +291,7 @@ class BootReceiver : BroadcastReceiver() {
         Engine.sync(context)
         TempService.sync(context)
         com.hypereffects.app.island.IslandService.sync(context)
+        if (Prefs.fpLockOn || Prefs.fpOverlayOn) FingerprintOverlay.start(context)
         // Undo an unconfirmed density change, then put back the tweaks that were on.
         Thread({ Tweaks.reapplyAll() }, "tweaks-boot").start()
     }
